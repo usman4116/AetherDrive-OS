@@ -1,0 +1,29 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Task :assembleDebug
+Malformed maps, bundled shapes, interrupted stops and ELM validation passed
+Motion and fallback passed
+ELM and shape checks passed
+Routing, turn and integrity passed
+24231 segments / 351 named streets
+20 connected of 20 sampled routes
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+
+> Task :assembleRelease
+Malformed maps, bundled shapes, interrupted stops and ELM validation passed
+Motion and fallback passed
+ELM and shape checks passed
+Routing, turn and integrity passed
+24231 segments / 351 named streets
+20 connected of 20 sampled routes
+
+BUILD SUCCESSFUL in 1m 19s
+2 actionable tasks: 2 executed

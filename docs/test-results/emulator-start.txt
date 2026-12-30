@@ -1,0 +1,5 @@
+12-31 01:07:55.934  1570  1593 I ActivityManager: START u0 {flg=0x10000000 cmp=os.aether/.Dash} from uid 2000
+12-31 01:08:01.585  1570  1746 I ActivityManager: Start proc 2331:os.aether/u0a59 for activity os.aether/.Dash
+12-31 01:08:53.044  1570  1631 I ActivityManager: Displayed os.aether/.Dash: +52s738ms
+12-31 01:09:46.808  1570  1622 E ActivityManager:   44% 2331/os.aether: 20% user + 24% kernel / faults: 145 minor
+12-31 01:10:23.020  1570  1622 E ActivityManager:   40% 2331/os.aether: 19% user + 21% kernel / faults: 88 minor

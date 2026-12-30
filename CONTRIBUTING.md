@@ -1,0 +1,1 @@
+Branch from main. Include a requirement, failure case, local JVM run and reproduction steps with each change. For device behavior record Android version, ABI, panel, data source and limitations. Do not commit keys, raw personal traces or unlicensed models. New adapter reads require a documented allowlist. Keep simulated inputs in test code.

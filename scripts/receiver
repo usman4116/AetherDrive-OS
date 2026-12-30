@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+sdk=${ANDROID_HOME:?}/platforms/android-35/android.jar
+(cd .kit && sha256sum -c ../compliance/sdk.sha256)
+p=.kit/protobuf-java-3.25.8.jar
+k=.kit/kotlinc/lib/kotlin-stdlib.jar
+proto=receiver/src/com/andrerinas/openheadunit/aap/protocol/proto
+if [[ ! -f build/messages.jar || -n "$(find "$proto" -newer build/messages.jar -print -quit)" ]]; then
+ rm -rf build/proto
+ mkdir -p build/proto
+ javac -J-Xmx768m -Xlint:-options --release 8 -cp "$p" -d build/proto "$proto"/*.java
+ jar cf build/messages.jar -C build/proto .
+fi
+cp="build/messages.jar:$p:$sdk"
+if [[ ! -f build/receiver.jar || -n "$(find receiver/src receiver/test -newer build/receiver.jar -print -quit)" || build/messages.jar -nt build/receiver.jar ]]; then
+ rm -rf build/kclasses
+ mkdir -p build/kclasses
+ .kit/kotlinc/bin/kotlinc -J-Xmx1024m -jvm-target 1.8 -classpath "$cp" receiver/src -d build/kclasses
+ javac -Xlint:-options --release 8 -cp "build/kclasses:$k:$cp" -d build/kclasses receiver/src/com/andrerinas/openheadunit/aap/Utils.java
+ testcp=build/kclasses:$cp:.kit/junit-4.13.2.jar:.kit/hamcrest-core-1.3.jar
+ .kit/kotlinc/bin/kotlinc -jvm-target 1.8 -classpath "$testcp" -Xfriend-paths=build/kclasses receiver/test -d build/ktests.jar
+ jar cf build/receiver.jar -C build/kclasses .
+fi
+java -cp "build/ktests.jar:build/receiver.jar:$k:$cp:.kit/junit-4.13.2.jar:.kit/hamcrest-core-1.3.jar" org.junit.runner.JUnitCore $(find receiver/test -name '*Test.kt'|sed 's|receiver/test/||;s|/|.|g;s|.kt$||')

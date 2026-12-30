@@ -1,0 +1,5 @@
+['test','assembleDebug','assembleRelease','check'].each { taskName ->
+    tasks.register(taskName, Exec) {
+        commandLine 'bash', 'scripts/build', taskName
+    }
+}

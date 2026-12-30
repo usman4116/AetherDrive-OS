@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -eu
+mkdir -p build/link
+if [[ ! -s build/link/classes.dex || build/receiver.jar -nt build/link/classes.dex || .kit/protobuf-java-3.25.8.jar -nt build/link/classes.dex ]]; then
+ "$ANDROID_HOME/build-tools/35.0.0/d8" --thread-count 3 --min-api 26 --lib "$ANDROID_HOME/platforms/android-35/android.jar" --output build/link build/receiver.jar build/messages.jar .kit/protobuf-java-3.25.8.jar .kit/kotlinc/lib/kotlin-stdlib.jar
+fi
+test ! -f build/link/classes2.dex

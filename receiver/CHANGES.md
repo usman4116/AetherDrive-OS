@@ -1,0 +1,6 @@
+# Receiver provenance · 2026-12-31
+This directory adapts selected Kotlin and generated Java source, plus tests, from https://github.com/Sienz16/uniplay/tree/3ca665a6d7b3fa9f166d676a281dfc54208f52f8 . See compliance/NOTICE and the Michael Reid notice. The notice refers to the original upstream distribution. Its certificate, private key, permissive trust code, bundled application, CarPlay placeholder and UI are specifically excluded.
+
+AetherSync Technology changes include platform TLS sessions constructed outside the engine, mandatory peer and local authentication, encrypted-only post-handshake payloads, capped reassembly, a restricted driving policy, disabled GPS forwarding, optional microphone flow control, corrected PCM timestamp offsets, per-device Bluetooth selection, no shared credential storage, USB error handling and new Android lifecycle and permission management. Test classes and generated protobuf message declarations are retained. No changes confer Android Auto certification.
+
+The combined application is offered under GNU AGPL v3. Apache 2.0 continues to cover separately licensed original code. See LICENSE and compliance/. A corresponding source archive is embedded as assets/source.zip in the APK and can be exported in Settings. Distribute this source and all required notices with modified builds. Do not include credentials.

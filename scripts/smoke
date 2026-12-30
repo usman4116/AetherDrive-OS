@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# Dedicated Android emulator only. Do not send synthetic fixes to a physical device.
+[[ $(adb shell getprop ro.kernel.qemu | tr -d '\r') == 1 ]]
+adb install -r -g build/assembleDebug/AetherDrive-debug.apk
+adb shell am start -W -n os.aether/.Dash
+adb shell pidof os.aether
+adb shell uiautomator dump /sdcard/aether-test.xml
+adb shell cat /sdcard/aether-test.xml | grep -qE 'AetherDrive|Garage'
+adb exec-out screencap -p > build/smoke.png
+adb shell dumpsys meminfo os.aether > build/meminfo.txt
