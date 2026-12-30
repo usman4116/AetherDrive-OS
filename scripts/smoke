@@ -1,11 +1,30 @@
 #!/usr/bin/env bash
 set -euo pipefail
-# Dedicated Android emulator only. Do not send synthetic fixes to a physical device.
+# A dedicated disposable emulator only.
 [[ $(adb shell getprop ro.kernel.qemu | tr -d '\r') == 1 ]]
-adb install -r -g build/assembleDebug/AetherDrive-debug.apk
-adb shell am start -W -n os.aether/.Dash
+mkdir -p build/evidence
+trap 'adb logcat -d -b crash >build/evidence/crash.log || true' EXIT
+for t in {1..60}; do
+ if [[ $(adb shell getprop sys.boot_completed | tr -d '\r') == 1 ]] && adb shell pm path android | grep -q package; then break; fi
+ sleep 2
+done
+adb install --no-streaming -r -g build/assembleDebug/AetherDrive-debug.apk
+adb shell am start -W -n os.aether/.Dash | tee build/evidence/start.txt
 adb shell pidof os.aether
-adb shell uiautomator dump /sdcard/aether-test.xml
-adb shell cat /sdcard/aether-test.xml | grep -qE 'AetherDrive|Garage'
-adb exec-out screencap -p > build/smoke.png
-adb shell dumpsys meminfo os.aether > build/meminfo.txt
+function capture_screen() {
+ adb shell uiautomator dump /sdcard/aether-test.xml
+ adb exec-out cat /sdcard/aether-test.xml >"build/evidence/$1.xml"
+ adb exec-out screencap -p >"build/evidence/$1.png"
+}
+capture_screen setup
+grep -q 'Welcome to AetherDrive' build/evidence/setup.xml
+adb shell input keyevent BACK
+for i in {1..8}; do
+ capture_screen dashboard
+ if grep -q 'SEARCH STREETS' build/evidence/dashboard.xml; then break; fi
+ sleep 2
+done
+grep -q 'SEARCH STREETS' build/evidence/dashboard.xml
+grep -qi 'Garage' build/evidence/dashboard.xml
+adb shell dumpsys meminfo os.aether > build/evidence/meminfo.txt
+adb shell pidof os.aether
