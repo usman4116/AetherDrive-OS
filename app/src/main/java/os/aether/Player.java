@@ -1,12 +1,13 @@
 package os.aether;
 
+import android.content.Context;
 import android.media.*;
 import android.media.session.*;
 import android.net.Uri;
 import java.util.*;
 
 class Player {
-  final Dash d;
+  final Context d;
   final AudioManager audio;
   final AudioFocusRequest focus;
   final MediaSession session;
@@ -16,7 +17,7 @@ class Player {
   boolean ready, shuffle, repeat;
   String title = "Select audio from this device or USB";
 
-  Player(Dash dash) {
+  Player(Context dash) {
     d = dash;
     audio = d.getSystemService(AudioManager.class);
     focus =
@@ -32,11 +33,31 @@ class Player {
     session.setCallback(
         new MediaSession.Callback() {
           public void onPlay() {
-            play();
+            if (ready) play();
+            else if (mp == null) next(0);
           }
 
           public void onPause() {
             pause();
+          }
+
+          public void onPlayFromMediaId(String key, android.os.Bundle extras) {
+            select(key, false);
+          }
+
+          public void onPlayFromSearch(String query, android.os.Bundle extras) {
+            select(query == null ? "" : query, true);
+          }
+
+          public void onStop() {
+            clear();
+            state(PlaybackState.STATE_STOPPED);
+          }
+
+          public void onSeekTo(long position) {
+            if (!ready) return;
+            mp.seekTo(Math.max(0, Math.min(position, mp.getDuration())), MediaPlayer.SEEK_CLOSEST);
+            state(mp.isPlaying() ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED);
           }
 
           public void onSkipToNext() {
@@ -49,16 +70,47 @@ class Player {
         });
   }
 
+  static String label(Uri uri) {
+    String name = uri.getLastPathSegment();
+    if (name == null || name.isEmpty()) return "Audio";
+    return name.substring(name.lastIndexOf('/') + 1);
+  }
+
+  static String id(Uri uri) {
+    return UUID.nameUUIDFromBytes(uri.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+  }
+
+  int find(String query, boolean search) {
+    if (query == null) return -1;
+    for (int i = 0; i < songs.size(); i++) {
+      Uri song = songs.get(i);
+      if (search ? label(song).toLowerCase(Locale.ROOT).contains(query.trim().toLowerCase(Locale.ROOT))
+          : id(song).equals(query)) return i;
+    }
+    return -1;
+  }
+
+  void select(String query, boolean search) {
+    int match = find(query, search);
+    if (match < 0) return;
+    index = match;
+    next(0);
+  }
+
   void state(int n) {
     session.setPlaybackState(
         new PlaybackState.Builder()
             .setActions(
                 PlaybackState.ACTION_PLAY
+                    | PlaybackState.ACTION_PLAY_FROM_MEDIA_ID
+                    | PlaybackState.ACTION_PLAY_FROM_SEARCH
+                    | PlaybackState.ACTION_STOP
+                    | PlaybackState.ACTION_SEEK_TO
                     | PlaybackState.ACTION_PAUSE
                     | PlaybackState.ACTION_PLAY_PAUSE
                     | PlaybackState.ACTION_SKIP_TO_NEXT
                     | PlaybackState.ACTION_SKIP_TO_PREVIOUS)
-            .setState(n, ready ? mp.getCurrentPosition() : 0, 1)
+            .setState(n, ready ? mp.getCurrentPosition() : 0, n == PlaybackState.STATE_PLAYING ? 1 : 0)
             .build());
   }
 
@@ -107,13 +159,20 @@ class Player {
             ? new Random().nextInt(songs.size())
             : Math.floorMod(index + step, songs.size());
     Uri u = songs.get(index);
-    title = u.getLastPathSegment();
+    title = label(u);
+    session.setMetadata(new MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_MEDIA_ID, id(u))
+        .putString(MediaMetadata.METADATA_KEY_TITLE, title).build());
+    state(PlaybackState.STATE_BUFFERING);
     try {
       mp = new MediaPlayer();
       mp.setOnPreparedListener(
           p -> {
             if (mp == p) {
               ready = true;
+              session.setMetadata(new MediaMetadata.Builder()
+                  .putString(MediaMetadata.METADATA_KEY_MEDIA_ID, id(u))
+                  .putString(MediaMetadata.METADATA_KEY_TITLE, title)
+                  .putLong(MediaMetadata.METADATA_KEY_DURATION, p.getDuration()).build());
               volume(level);
               play();
             }
@@ -127,6 +186,7 @@ class Player {
             if (mp == p) {
               clear();
               title = "Audio unavailable";
+              state(PlaybackState.STATE_ERROR);
             }
             return true;
           });
@@ -135,6 +195,7 @@ class Player {
     } catch (Exception e) {
       clear();
       title = "Cannot open track";
+      state(PlaybackState.STATE_ERROR);
     }
   }
 }

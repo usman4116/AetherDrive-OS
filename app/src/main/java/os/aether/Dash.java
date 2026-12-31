@@ -547,6 +547,7 @@ public class Dash extends Activity implements LocationListener {
           () -> {
             if (parked()) pick("audio");
           });
+      row(b, "Android Auto · shared phone playlist", this::mediaLibrary);
       row(
           b,
           "Shuffle   " + (player.shuffle ? "On" : "Off"),
@@ -689,7 +690,7 @@ public class Dash extends Activity implements LocationListener {
         "About",
         () ->
             info(
-                "AetherDrive 0.2 · AetherSync Technology",
+                "AetherDrive 0.3 · AetherSync Technology",
                 "AGPL v3 · Includes Uniplay and Open Headunit. Export source from Auto.\n"
                     + "© OpenStreetMap contributors · ODbL\n"
                     + "openstreetmap.org/copyright\n"
@@ -915,25 +916,62 @@ public class Dash extends Activity implements LocationListener {
   void receiver(boolean apple) {
     if (!parked()) return;
     if (apple) {
-      info(
-          "Apple CarPlay",
-          "No authorized adapter integrated. Use Apps for a supported manufacturer receiver.");
+      select("CarPlay · licensed equipment required", new String[]{
+          "Open manufacturer receiver", "Choose or remove factory shortcut", "Requirements"},
+          i -> {
+            if (i==0) ReceiverApps.launch(this,true);
+            if (i==1) ReceiverApps.choose(this,true);
+            if (i==2) info("CarPlay","Only an authorized external receiver can provide CarPlay. A shortcut does not add compatibility.");
+          });
       return;
     }
-    select(
-        "Android Auto · experimental",
-        new String[] {
-          "Built-in receiver · USB or wireless",
-          "Open installed receiver",
-          "Export source and licenses"
-        },
+    select("Android Auto", new String[] {
+        "Open manufacturer receiver", "Choose or remove factory shortcut", "Connection checklist",
+        "Phone music library", "Experimental USB or Wi-Fi · credentials required",
+        "Other installed receiver", "Export source and licenses"},
         choice -> {
-          if (choice == 0) {
-            player.pause();
-            launch(new Intent(this, Projection.class));
+          if (choice==0) ReceiverApps.launch(this,false);
+          if (choice==1) ReceiverApps.choose(this,false);
+          if (choice==2) connectionReport();
+          if (choice==3) mediaLibrary();
+          if (choice==4) { player.pause(); launch(new Intent(this, Projection.class)); }
+          if (choice==5) externalReceiver();
+          if (choice==6) exportSource();
+        });
+  }
+
+  void connectionReport() {
+    PackageManager pm = getPackageManager();
+    android.hardware.usb.UsbManager usb = getSystemService(android.hardware.usb.UsbManager.class);
+    String attached = "Unknown";
+    try { if (usb != null) attached = String.valueOf(usb.getDeviceList().size()); }
+    catch (RuntimeException ignored) {}
+    info("Connection checklist", "USB host advertised   " + pm.hasSystemFeature(PackageManager.FEATURE_USB_HOST)
+        + "\nAttached USB devices   " + attached
+        + "\nBluetooth   " + pm.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH)
+        + "\nWi-Fi   " + pm.hasSystemFeature(PackageManager.FEATURE_WIFI)
+        + "\nFactory shortcut   " + (ReceiverApps.resolve(this,false)!=null ? "Selected" : "Unset")
+        + "\n\nConfirm Android Auto with the unit manufacturer. For USB use a data cable and the designated port. For wireless pair in Bluetooth settings and enable Wi-Fi. Hardware flags alone cannot confirm projection.");
+  }
+
+  void mediaLibrary() {
+    if (!parked()) return;
+    List<Uri> saved = AutoMusic.read(this);
+    select("Shared on this device · " + saved.size() + " tracks",
+        new String[]{"Select up to 80 local tracks for Android Auto", "Play saved tracks here",
+            "Remove shared playlist", "How to connect"}, i -> {
+          if (i==0) pick("sharedAudio");
+          if (i==1) {
+            if (saved.isEmpty()) { say("Select local tracks first"); return; }
+            player.clear(); player.songs.clear(); player.songs.addAll(saved);
+            player.index=0; player.next(0); page(2);
           }
-          if (choice == 1) externalReceiver();
-          if (choice == 2) exportSource();
+          if (i==2) {
+            AutoMusic.save(this,Collections.emptyList());
+            say("Shared playlist removed");
+          }
+          if (i==3) info("Phone-side media",
+              "Install on the phone and select local audio here. Android Auto on the phone handles projection to a compatible car over USB or wireless. A host may restrict sideloaded apps. All local profiles can use this playlist.");
         });
   }
 
@@ -942,7 +980,7 @@ public class Dash extends Activity implements LocationListener {
       startActivityForResult(
           new Intent(Intent.ACTION_CREATE_DOCUMENT)
               .setType("application/zip")
-              .putExtra(Intent.EXTRA_TITLE, "AetherDrive-0.2.1-source.zip")
+              .putExtra(Intent.EXTRA_TITLE, "AetherDrive-0.3.0-source.zip")
               .putExtra(Intent.EXTRA_LOCAL_ONLY, true),
           33);
     } catch (Exception e) {
@@ -1052,7 +1090,7 @@ public class Dash extends Activity implements LocationListener {
 
   void pick(String action) {
     fileAction = action;
-    boolean audio = action.equals("audio");
+    boolean audio = action.equals("audio") || action.equals("sharedAudio");
     try {
       startActivityForResult(
           new Intent(Intent.ACTION_OPEN_DOCUMENT)
@@ -1118,15 +1156,24 @@ public class Dash extends Activity implements LocationListener {
       return;
     }
     if (fileAction == null) return;
-    if (fileAction.equals("audio")) {
-      player.songs.clear();
+    if (fileAction.equals("audio") || fileAction.equals("sharedAudio")) {
+      List<Uri> chosen = new ArrayList<>();
       ClipData clips = data.getClipData();
       if (clips != null)
         for (int i = 0; i < Math.min(500, clips.getItemCount()); i++) {
           Uri v = clips.getItemAt(i).getUri();
-          if (v != null && "content".equals(v.getScheme())) player.songs.add(v);
+          if (v != null && "content".equals(v.getScheme())) chosen.add(v);
         }
-      else if (u != null && "content".equals(u.getScheme())) player.songs.add(u);
+      else if (u != null && "content".equals(u.getScheme())) chosen.add(u);
+      if (chosen.isEmpty()) return;
+      if (fileAction.equals("sharedAudio")) {
+        int count = AutoMusic.save(this,chosen);
+        say(count==0 ? "Provider did not grant persistent access" : count+" of "+chosen.size()+" tracks saved");
+        return;
+      }
+      player.clear();
+      player.songs.clear();
+      player.songs.addAll(chosen);
       player.index = 0;
       player.next(0);
     } else if (u != null && "content".equals(u.getScheme())) {

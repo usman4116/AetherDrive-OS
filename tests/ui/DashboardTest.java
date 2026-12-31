@@ -118,4 +118,36 @@ public class DashboardTest {
    assertEquals(0,changes[0]);d.m.vehicle(d.time(),32);d.refresh();assertTrue(changes[0]>0);
   }
  }
+ @Test public void phoneServiceAndCallerIsolation() {
+  org.robolectric.android.controller.ServiceController<AutoMusic> c=Robolectric.buildService(AutoMusic.class).create(); try {
+   AutoMusic service=c.get();
+   assertNotNull(service.getSessionToken());
+   assertNull(service.onGetRoot("malicious.app",service.getApplicationInfo().uid,null));
+   assertNull(service.onGetRoot(AutoMusic.HOST,12345,null));
+   assertNotNull(service.onGetRoot(service.getPackageName(),service.getApplicationInfo().uid,null));
+   assertTrue(service.children(AutoMusic.ROOT).isEmpty());
+   service.prefs.edit().putString(AutoMusic.ROOT,"[\"file:///local\",\"content://audio/Folk.mp3\",\"content://audio/Folk.mp3\",\"content://audio/Music%2FRoad.wav\"]").apply();
+   service.reload();
+   assertEquals(2,service.children(AutoMusic.ROOT).size());
+   assertTrue(service.children("invalid").isEmpty());
+   String id=service.children(AutoMusic.ROOT).get(1).getMediaId();
+   assertFalse(id.contains("content"));
+   assertEquals(1,service.player.find(id,false));
+   assertEquals(1,service.player.find("roAD",true));
+   assertEquals(-1,service.player.find("content://audio/Folk.mp3",false));
+   assertEquals("Road.wav",service.children(AutoMusic.ROOT).get(1).getDescription().getTitle());
+   AutoMusic.save(service,java.util.Collections.emptyList());service.reload();
+   assertTrue(service.children(AutoMusic.ROOT).isEmpty());
+  } finally { c.destroy(); }
+ }
+
+ @Test public void factoryLauncherRequiresSelection(){
+  try(ActivityController<Dash> c=Robolectric.buildActivity(Dash.class).create()){
+   Dash d=c.get();assertNull(ReceiverApps.resolve(d,false));
+   d.db.edit().putString("autoApp","os.aether/.Dash").apply();
+   assertNull(ReceiverApps.resolve(d,false));assertNull(ReceiverApps.resolve(d,true));
+   d.connectionReport();assertTrue(d.modal.isShowing());d.modal.dismiss();
+   d.receiver(false);assertFalse(d.modal.isShowing());
+  }
+ }
 }

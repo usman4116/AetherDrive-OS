@@ -21,7 +21,7 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
-      - run: scripts/prepare && scripts/build assembleDebug
+      - run: scripts/prepare && scripts/build assembleDebug && scripts/device-test
       - name: Enable virtualization for this temporary runner
         run: |
           sudo chgrp "$(id -gn)" /dev/kvm

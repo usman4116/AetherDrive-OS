@@ -30,3 +30,6 @@ grep -q 'SEARCH STREETS' build/evidence/dashboard.xml
 grep -qi 'Garage' build/evidence/dashboard.xml
 adb shell dumpsys meminfo os.aether > build/evidence/meminfo.txt
 adb shell pidof os.aether
+adb install --no-streaming -r build/device/test.apk
+adb shell am instrument -w os.aether.tests/.PlaybackTest | tee build/evidence/media.txt
+grep -q 'verification=MEDIA_PASS' build/evidence/media.txt
