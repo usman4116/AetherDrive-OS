@@ -2,9 +2,12 @@
 
 Dash owns activity lifecycle, view composition and runtime consent. Android LocationManager supplies GPS fixes in the foreground. Motion is a pure Java state machine and speed selector. Link isolates RFCOMM transport and Elm parses a strict subset of replies. Mount supplies independent heading only after explicit opt-in. Car uses a depth-buffered OpenGL ES context on a separate render thread. Atlas draws a local road graph and rejects routes calculated for obsolete targets or origins. Roads parses bounded UTF-8 and performs directed Dijkstra searches. A single worker serializes imports and route search. Player uses a platform MediaSession and audio focus.
 
-Storage is private per-install SharedPreferences for settings and a bounded per-profile journal, with an atomic rename for validated map updates. Profiles are convenience selections, not access control. No location trail is written by the app. No app-level network permission. This first version uses Java 8 language features and platform Views so D8 can package it without external runtime dependencies. The small graph is designed for local experiments. Move large structured journals to SQLite and partition graphs before extending geographic coverage.
+Storage is private per-install SharedPreferences for settings and a bounded per-profile journal, with an atomic rename for validated map updates. Profiles are convenience selections, not access control. No location trail is written by the app. The built-in receiver uses Kotlin, protobuf and Android TLS. Projection handles USB accessory mode and Bluetooth-assisted local Wi-Fi sessions. Android INTERNET permission enables local sockets. D8 packages the receiver separately in classes2.dex. The embedded region is precompiled. User imports retain the bounded text parser. The small graph is designed for local experiments. Move large structured journals to SQLite and partition graphs before extending geographic coverage.
 
-## Candidate screening
+## Historical candidate screening before 0.2
+
+For current integrated components see receiver/CHANGES.md and THIRD_PARTY_NOTICES.md. The table below describes the initial review.
+
 See docs/candidates.txt for GitHub HEAD identifiers, reported SPDX fields and fetched files. These are reference snapshots, not included dependencies. HEAD may change. This is a preliminary review of metadata, readmes, available licenses and two Android build files. No candidate was compiled, security audited, measured on ARM or cleared for redistribution as part of this application.
 
 | Candidate | Evidence and decision |

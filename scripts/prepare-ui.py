@@ -1,4 +1,4 @@
-import requests,concurrent.futures,os,zipfile,io
+import urllib.request,concurrent.futures,os,zipfile,io
 os.makedirs(".kit/robo",exist_ok=True)
 os.chdir(".kit/robo")
 jobs=[]
@@ -29,10 +29,9 @@ com.ibm.icu icu4j 75.1""".splitlines():dep(*line.split())
 def get(job):
  u,f=job
  if os.path.exists(f):return
- try:
-  r=requests.get(u,timeout=150);r.raise_for_status()
-  data=r.content
-  if u.endswith('aar'):data=zipfile.ZipFile(io.BytesIO(data)).read('classes.jar')
-  open(f,'wb').write(data)
- except Exception:raise
+ with urllib.request.urlopen(u,timeout=150) as response:
+  data=response.read()
+ if u.endswith('aar'):data=zipfile.ZipFile(io.BytesIO(data)).read('classes.jar')
+ with open(f+'.part','wb') as out:out.write(data)
+ os.replace(f+'.part',f)
 with concurrent.futures.ThreadPoolExecutor(8) as ex:list(ex.map(get,jobs))

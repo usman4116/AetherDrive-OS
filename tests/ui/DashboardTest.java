@@ -76,4 +76,46 @@ public class DashboardTest {
    d.m.vehicle(d.time(),32);d.refresh();assertFalse(d.allowed());assertEquals(0,d.page);
   }
  }
+
+ @Test public void backupIsBoundedAndNonDestructive() throws Exception {
+  try(ActivityController<Dash> c=Robolectric.buildActivity(Dash.class).create()){
+   Dash d=c.get();
+   d.p.edit().putString("name","Driver").putString("car","Passo").putString("log","Fuel · 12 L")
+       .putString("dest","Private").putBoolean("trip",true).putBoolean("night",true).apply();
+   byte[] bytes=ProfileBackup.encode(d.p);
+   android.content.SharedPreferences restored=d.getSharedPreferences("restore",0);
+   byte[] broken=bytes.clone(); broken[4]^=1;
+   assertThrows(java.io.IOException.class,()->ProfileBackup.restore(broken,restored));
+   assertTrue(restored.getAll().isEmpty());
+   assertThrows(java.io.IOException.class,()->ProfileBackup.read(new java.io.ByteArrayInputStream(new byte[40961])));
+   ProfileBackup.restore(ProfileBackup.read(new java.io.ByteArrayInputStream(bytes)),restored);
+   assertEquals("Fuel · 12 L",restored.getString("log",""));assertTrue(restored.getBoolean("night",false));
+   assertFalse(restored.contains("dest"));assertFalse(restored.contains("trip"));
+   restored.edit().putString("name","Protected").apply();
+   assertThrows(java.io.IOException.class,()->ProfileBackup.restore(bytes,restored));
+   assertEquals("Protected",restored.getString("name",""));
+  }
+ }
+ @Test public void terminalErrorRemainsVisible(){
+  try(ActivityController<Projection> c=Robolectric.buildActivity(Projection.class).create()){
+   Projection a=c.get();a.fail("Timeout");a.message("Stale connection callback");
+   Shadows.shadowOf(Looper.getMainLooper()).idle();
+   assertTrue(a.ended);assertFalse(a.ready());assertEquals("Timeout",a.status.getText().toString());
+  }
+ }
+
+ @Test public void idleRefreshDoesNotRewriteLabels(){
+  try(ActivityController<Dash> c=Robolectric.buildActivity(Dash.class).create()){
+   Dash d=c.get();d.refresh();
+   int[] changes={0};
+   android.text.TextWatcher counter=new android.text.TextWatcher(){
+    public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+    public void onTextChanged(CharSequence s,int start,int before,int count){changes[0]++;}
+    public void afterTextChanged(android.text.Editable e){}
+   };
+   for(TextView v:new TextView[]{d.speed,d.label,d.guide,d.details})v.addTextChangedListener(counter);
+   for(int i=0;i<8;i++)d.refresh();
+   assertEquals(0,changes[0]);d.m.vehicle(d.time(),32);d.refresh();assertTrue(changes[0]>0);
+  }
+ }
 }

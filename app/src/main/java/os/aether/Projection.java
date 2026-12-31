@@ -53,7 +53,11 @@ public final class Projection extends Activity {
           if (permission.equals(i.getAction()) && d.getDeviceName().equals(expected)) {
             expected = null;
             if (usb.hasPermission(d)) open(d);
-            else message("USB access declined. Select the phone to retry.");
+            else {
+              session = false;
+              voice.setEnabled(true);
+              message("USB access declined. Select the phone to retry.");
+            }
           } else if (UsbManager.ACTION_USB_DEVICE_DETACHED.equals(i.getAction())
               && d.getDeviceName().equals(activeUsb)) {
             finish();
@@ -61,6 +65,17 @@ public final class Projection extends Activity {
         }
       };
   String activeUsb;
+
+  void fail(String reason) {
+    main.post(() -> {
+      if (ended) return;
+      status.setText(reason);
+      projected = false;
+      choices.setVisibility(View.VISIBLE);
+      overlay.setVisibility(View.VISIBLE);
+      stopLink();
+    });
+  }
 
   void message(String s) {
     main.post(
@@ -282,7 +297,8 @@ public final class Projection extends Activity {
   }
 
   boolean ready() {
-    if (session) {
+    if (ended) return false;
+    if (session || expected != null) {
       message("A connection is pending. Press Back to end it.");
       return false;
     }
@@ -335,7 +351,8 @@ public final class Projection extends Activity {
               PendingIntent.FLAG_ONE_SHOT
                   | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0)));
     } catch (Exception e) {
-      message("USB permission unavailable");
+      expected = null;
+      fail("USB permission unavailable. Return to Auto to retry.");
     }
   }
 
@@ -365,7 +382,7 @@ public final class Projection extends Activity {
             }
             throw new Exception();
           } catch (Exception e) {
-            message("USB negotiation failed. Reconnect the phone and reopen Auto.");
+            fail("USB negotiation failed. Reconnect the phone and reopen Auto.");
           }
         });
   }
@@ -416,7 +433,7 @@ public final class Projection extends Activity {
           return Unit.INSTANCE;
         },
         reason -> {
-          message(reason);
+          fail(reason);
           return Unit.INSTANCE;
         });
   }
@@ -450,8 +467,7 @@ public final class Projection extends Activity {
       peer.setSoTimeout(5000);
       attach(new SocketTransportChannel(peer, TransportType.WIRELESS_WIFI));
     } catch (Exception e) {
-      message("Hotspot or phone unavailable. Reopen Auto to retry.");
-      main.post(() -> hotspot.stop());
+      fail("Hotspot or phone unavailable. Reopen Auto to retry.");
     } finally {
       if (wireless != null) wireless.stop();
     }
@@ -466,7 +482,7 @@ public final class Projection extends Activity {
           }
           if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
             link.close();
-            message("Audio focus unavailable");
+            fail("Audio focus unavailable. Return to Auto to retry.");
             return;
           }
           message("Transport open · authenticating phone…");
@@ -483,8 +499,7 @@ public final class Projection extends Activity {
           main.postDelayed(
               () -> {
                 if (!ended && !projected) {
-                  message("No authenticated video within 35 s. Retry from Auto.");
-                  stopLink();
+                  fail("No authenticated video within 35 s. Retry from Auto.");
                 }
               },
               35000);

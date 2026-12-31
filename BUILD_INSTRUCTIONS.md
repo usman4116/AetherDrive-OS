@@ -1,7 +1,8 @@
 # Build and install
 
-Use a Linux shell with Bash, zip, JDK 21 (tested with Corretto 21), Android SDK Platform 35 and Build Tools 35.0.0. Set ANDROID_HOME to the SDK and put the JDK on PATH. On Ubuntu with Android Studio, use its SDK Manager, open the project root and run the following in Terminal. This project uses custom Gradle Exec tasks and the SDK command line, not Android Gradle Plugin run configurations. No NDK or remote app dependency is required.
+Use a Linux shell with Bash, zip, JDK 21 (tested with Corretto 21), Android SDK Platform 35 and Build Tools 35.0.0. Set ANDROID_HOME to the SDK and put the JDK on PATH. On Ubuntu with Android Studio, use its SDK Manager, open the project root and run the following in Terminal. This project uses custom Gradle Exec tasks and the SDK command line, not Android Gradle Plugin run configurations. Install Python 3, curl, unzip and the JDK tools. Run scripts/prepare once online to cache Kotlin, protobuf and test libraries in .kit. Verify the checksums succeed. No NDK is required.
 
+    scripts/prepare
     scripts/build test
     scripts/build assembleDebug
     scripts/build assembleRelease
@@ -17,6 +18,15 @@ Debug uses a conventional local debug key created in ~/.android. Its test passwo
     adb shell am start -n os.aether/.Dash
 
 A different signing key cannot update an existing installation. Preserve local records before uninstalling. Avoid selecting Always as Home during testing. Use Android Settings → Apps → Default apps → Home to restore the original launcher.
+
+## User interface checks
+
+After assembling debug, run the following from the project root. The first command downloads Robolectric and Android fixtures. The second verifies their hashes and runs offline.
+
+    python3 scripts/prepare-ui.py
+    scripts/ui
+
+Use scripts/smoke only with a single unlocked disposable emulator. It installs the APK and grants runtime permissions on that emulator. See .github/workflows/device.yml. For a clean rebuild after switching branches, use a fresh checkout to avoid stale compiler outputs.
 
 ## Release signing
 

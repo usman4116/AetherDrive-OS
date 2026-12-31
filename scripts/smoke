@@ -12,7 +12,9 @@ adb install --no-streaming -r -g build/assembleDebug/AetherDrive-debug.apk
 adb shell am start -W -n os.aether/.Dash | tee build/evidence/start.txt
 adb shell pidof os.aether
 function capture_screen() {
+ adb shell rm -f /sdcard/aether-test.xml
  adb shell uiautomator dump /sdcard/aether-test.xml
+ adb shell test -s /sdcard/aether-test.xml
  adb exec-out cat /sdcard/aether-test.xml >"build/evidence/$1.xml"
  adb exec-out screencap -p >"build/evidence/$1.png"
 }

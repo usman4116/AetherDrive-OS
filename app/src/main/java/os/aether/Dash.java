@@ -275,6 +275,10 @@ public class Dash extends Activity implements LocationListener {
         }
       };
 
+  static void updateLabel(TextView view, String value) {
+    if (!value.contentEquals(view.getText())) view.setText(value);
+  }
+
   void refresh() {
     long now = time();
     if (p.getBoolean("night", false) && appliedTheme != themeAt(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))
@@ -300,15 +304,15 @@ public class Dash extends Activity implements LocationListener {
         gpsOk
             ? "GPS ±" + Math.round(m.acc) + " m"
             : !fine() ? "GPS permission off" : "Waiting for GPS";
-    status.setText(
+    updateLabel(status,
         new SimpleDateFormat("EEE d MMM   HH:mm", Locale.US).format(new Date())
             + "     /     "
             + signal
             + "     /     "
             + link.status);
     boolean miles = p.getBoolean("mph", false);
-    speed.setText(m.speed < 0 ? "—" : String.valueOf(Math.round(m.speed * (miles ? .621371 : 1))));
-    label.setText(
+    updateLabel(speed, m.speed < 0 ? "—" : String.valueOf(Math.round(m.speed * (miles ? .621371 : 1))));
+    updateLabel(label,
         (miles ? "mph" : "km/h")
             + "   ·   "
             + m.source
@@ -328,12 +332,12 @@ public class Dash extends Activity implements LocationListener {
       hadGps = gpsOk;
       atlas.invalidate();
     }
-    guide.setText(
+    updateLabel(guide,
         atlas.cue.isEmpty()
             ? "OFFLINE    /    "
                 + (atlas.roads == null ? (readingMap ? "LOADING" : "NO REGION") : "SEARCH STREETS")
             : atlas.cue);
-    details.setText(
+    updateLabel(details,
         String.format(
             Locale.US,
             "Trip   %.2f %s     ·     %s",
@@ -341,7 +345,7 @@ public class Dash extends Activity implements LocationListener {
             miles ? "mi" : "km",
             gpsOk ? String.format(Locale.US, "%.5f, %.5f", m.lat, m.lon) : "No position"));
     if (page == 2 && track != null)
-      track.setText(
+      updateLabel(track,
           player.title
               + (player.ready
                   ? "   ·   "
@@ -562,6 +566,17 @@ public class Dash extends Activity implements LocationListener {
     if (n == 3) {
       row(b, "Driver & vehicle", this::welcome);
       row(b, "Switch or add profile", this::profiles);
+      row(b, "Export driver, vehicle & journal", () -> {
+        if (!parked() || setup) return;
+        select("Unencrypted file · keep it private", new String[]{"Save a local copy"}, i -> {
+          try {
+            startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .setType("application/octet-stream").putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+                .putExtra(Intent.EXTRA_TITLE, "AetherDrive.adprofile"), 34);
+          } catch (Exception e) { say("File picker unavailable"); }
+        });
+      });
+      row(b, "Restore as a new profile", () -> { if (parked()) pick("profile"); });
       row(
           b,
           "Body style",
@@ -927,7 +942,7 @@ public class Dash extends Activity implements LocationListener {
       startActivityForResult(
           new Intent(Intent.ACTION_CREATE_DOCUMENT)
               .setType("application/zip")
-              .putExtra(Intent.EXTRA_TITLE, "AetherDrive-0.2-source.zip")
+              .putExtra(Intent.EXTRA_TITLE, "AetherDrive-0.2.1-source.zip")
               .putExtra(Intent.EXTRA_LOCAL_ONLY, true),
           33);
     } catch (Exception e) {
@@ -943,6 +958,10 @@ public class Dash extends Activity implements LocationListener {
     else launch(i);
   }
 
+  static ComponentName component(ResolveInfo item) {
+    return new ComponentName(item.activityInfo.packageName, item.activityInfo.name);
+  }
+
   void apps() {
     PackageManager pm = getPackageManager();
     List<ResolveInfo> list =
@@ -950,14 +969,27 @@ public class Dash extends Activity implements LocationListener {
             pm.queryIntentActivities(
                 new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0));
     list.sort(new ResolveInfo.DisplayNameComparator(pm));
+    Set<String> pinned = new HashSet<>(p.getStringSet("favorites", Collections.emptySet()));
+    list.sort(Comparator.comparing(a -> !pinned.contains(component(a).flattenToString())));
     String[] names = new String[list.size()];
-    for (int i = 0; i < list.size(); i++) names[i] = list.get(i).loadLabel(pm).toString();
+    for (int i = 0; i < list.size(); i++)
+      names[i] = (pinned.contains(component(list.get(i)).flattenToString()) ? "★  " : "")
+          + list.get(i).loadLabel(pm).toString();
     select(
         "Applications",
         names,
         i -> {
-          ActivityInfo a = list.get(i).activityInfo;
-          launch(Intent.makeMainActivity(new ComponentName(a.packageName, a.name)));
+          ComponentName app = component(list.get(i));
+          String id = app.flattenToString();
+          select(names[i], new String[]{"Launch", pinned.contains(id) ? "Unpin" : "Pin to top"},
+              action -> {
+                if (action == 0) launch(Intent.makeMainActivity(app));
+                else {
+                  if (!pinned.remove(id)) pinned.add(id);
+                  p.edit().putStringSet("favorites", pinned).apply();
+                  apps();
+                }
+              });
         });
   }
 
@@ -1036,6 +1068,17 @@ public class Dash extends Activity implements LocationListener {
 
   protected void onActivityResult(int code, int result, Intent data) {
     super.onActivityResult(code, result, data);
+    if (code == 34 && result == RESULT_OK && data != null && data.getData() != null
+        && "content".equals(data.getData().getScheme())) {
+      SharedPreferences source = p;
+      worker.execute(() -> {
+        try (OutputStream out = getContentResolver().openOutputStream(data.getData(), "wt")) {
+          out.write(ProfileBackup.encode(source));
+        } catch (Exception e) { h.post(() -> say("Profile export failed")); return; }
+        h.post(() -> say("Profile saved"));
+      });
+      return;
+    }
     if (code == 33
         && result == RESULT_OK
         && data != null
@@ -1057,6 +1100,24 @@ public class Dash extends Activity implements LocationListener {
     }
     if (code != 18 || result != RESULT_OK || data == null || m.active || m.speed > 0) return;
     Uri u = data.getData();
+    if ("profile".equals(fileAction) && u != null && "content".equals(u.getScheme())) {
+      worker.execute(() -> {
+        try (InputStream in = getContentResolver().openInputStream(u)) {
+          byte[] bytes = ProfileBackup.read(in);
+          h.post(() -> {
+            if (isDestroyed() || isFinishing() || m.active || m.speed > 0) return;
+            try {
+              int id = db.getInt("count", 1);
+              ProfileBackup.restore(bytes, getSharedPreferences("profile" + id, 0));
+              db.edit().putInt("count", id + 1).apply();
+              say("Restored · select the new driver in Garage");
+            } catch (Exception e) { say("Invalid driver backup"); }
+          });
+        } catch (Exception e) { h.post(() -> say("Cannot read driver backup")); }
+      });
+      return;
+    }
+    if (fileAction == null) return;
     if (fileAction.equals("audio")) {
       player.songs.clear();
       ClipData clips = data.getClipData();

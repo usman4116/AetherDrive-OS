@@ -1,10 +1,17 @@
-# Verification checklist
-- [x] Capture product requirements, candidate snapshots and SDK tooling. Evidence in docs and scripts/build.
-- [x] Build the native diagnostic package and run host checks on motion, import, OBD parsing and the included graph. See TEST_REPORT.md.
-- [ ] Finish independent component audits and benchmark on ARM panels.
-- [ ] Verify first-run UI across densities, profiles, interactive graphics, theme continuity and recovery. Add GLB loader only after file and licensing validation.
-- [ ] Validate motion against synchronized recorded GNSS and independent heading. Test queues, restarts, GPS loss and stationary drift on hardware.
-- [ ] Evaluate MapLibre with offline styles and BRouter car profiles on regional storage. Validate routing restrictions before field use.
-- [ ] Qualify Android Auto separately on USB and wireless. Obtain authorized CarPlay equipment and test. Never infer projection from the presence of another app.
-- [ ] Verify adapter reconnects, interruptions, audio focus, launcher exit, data deletion and memory use. Add instrumentation, thermal degradation and storage migration tests.
-- [ ] Complete security review, replacement and rollback testing. Sign with an owner-controlled release key and publish only qualified builds.
+# Delivery status · 0.2
+
+Numbers follow section 32 of docs/PRODUCT_SPEC.md. This is a bench build. Each remaining check needs its own evidence.
+
+| Phase | Implemented | Open work |
+|---|---|---|
+| 0–1 | Candidate review, native Android app, private preferences, hardware report and SDK builds | Independent dependency review, database migration and OEM verification |
+| 2 | Onboarding, eight themes, scheduled AMOLED, profiles, dashboard and dock | Small and ultrawide panel checks, localization and accessibility |
+| 3 | Three procedural OpenGL body types, dimensions, paint and wheels | Validated GLB assets, exact models, texture and GPU benchmarks |
+| 4 | GPS filtering, estimated motion, mount heading, trips and OBD fallback | Synchronized road traces, calibration and false detection measurements |
+| 5 | Compiled Lahore graph, imports, street search and local rerouting | MapLibre, validated traffic rules, full navigation and regional packages |
+| 6 | USB and wireless transports, TLS, audio, video, touch and optional microphone | Authorized credentials, real phone sessions, reconnect tests, compatibility and certification |
+| 7 | Unavailable status and access to installed OEM apps | Authorized CarPlay adapter, integration and iPhone test |
+| 8 | Local player, seeking, volume, media controls, launcher and per-profile pins | Bluetooth browsing, persistence and interruption tests |
+| 9 | Bluetooth Classic OBD polling, fallback, journal and profile import/export | Adapter tests and service reminders |
+| 10–11 | Render rate options, offline preprocessing, negative tests and emulator workflow | ARM memory, startup, power, thermal and security qualification |
+| 12 | Signed debug APK and unsigned release build path | Owner signing, upgrade and rollback validation, production distribution |

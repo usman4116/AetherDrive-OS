@@ -1,2 +1,13 @@
+# 0.2.1 diagnostic alpha
+
+- Skip unchanged dashboard text to let Android accessibility and UI automation settle after startup. Remove stale XML before emulator assertions.
+
+# 0.2.0 diagnostic alpha
+
+- Added experimental authenticated USB and Bluetooth-assisted Wi-Fi projection, optional microphone input, media rendering and touch forwarding.
+- Precomputed bundled road data and delivered route callbacks through the main handler even when the map is detached.
+- Added per-driver night mode, app pinning, portable profile backups, local playback volume and 15-second seeking.
+- Added Android 8.1 and 15 JVM UI tests, receiver tests, emulator checks and source export under AGPL v3.
+
 # 0.1.0 diagnostic alpha
 Initial local Android project. Adds dashboard, profile and vehicle setup, local player, launcher, experimental foreground GPS and optional OBD inputs, generic 3D renderer, packaged Lahore streets, Java test cases, Gradle tasks and bench instructions.

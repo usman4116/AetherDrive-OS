@@ -1,0 +1,17 @@
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+Signer #1 certificate DN: CN=AetherDrive Debug
+Signer #1 certificate SHA-256 digest: a7681004fba0a730c6c440030e8d2daf1ce15b5533e244cd59823fc9a81730b9
+Signer #1 certificate SHA-1 digest: b781da8884c01cba5102bb64744ef42fcddb19e9
+Signer #1 certificate MD5 digest: a7b4005dbec1d51ae0728397f45be7f6
+Signer #1 key algorithm: RSA
+Signer #1 key size (bits): 3072
+Signer #1 public key SHA-256 digest: f08c83cb9d4624afab2606e02a5e2140e59a2e8d09ab3329b7b328d8672073e4
+Signer #1 public key SHA-1 digest: 76629afc82859443dbd0685dd9c8cbed5117fa17
+Signer #1 public key MD5 digest: 3e6679a4d2413b42a031569eb94aac9a

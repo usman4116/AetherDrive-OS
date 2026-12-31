@@ -20,6 +20,7 @@ jobs:
       - run: ./gradlew test assembleDebug assembleRelease
       - run: |
           if "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions build/assembleDebug/AetherDrive-debug.apk | grep -q 'permission.ACCESS_BACKGROUND_LOCATION'; then exit 1; fi
+      - run: python3 scripts/prepare-ui.py && scripts/ui
       - uses: actions/upload-artifact@v4
         with:
           name: AetherDrive-diagnostic
