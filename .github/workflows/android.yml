@@ -25,7 +25,7 @@ jobs:
           path: .kit/robo
           key: robo-${{ hashFiles('compliance/robo.sha256') }}
       - run: python3 scripts/prepare-ui.py && scripts/ui
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: AetherDrive-diagnostic
           path: build/assembleDebug/AetherDrive-debug.apk
