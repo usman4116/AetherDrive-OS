@@ -62,6 +62,19 @@ class Player {
             .build());
   }
 
+  int level = 100;
+
+  void volume(int value) {
+    level = Math.max(0, Math.min(100, value));
+    if (ready) mp.setVolume(level / 100f, level / 100f);
+  }
+
+  void skip(int delta) {
+    if (!ready || mp.getDuration() <= 0) return;
+    long target = Math.max(0L, Math.min(mp.getDuration(), (long) mp.getCurrentPosition() + delta));
+    mp.seekTo(target, MediaPlayer.SEEK_CLOSEST);
+  }
+
   void play() {
     if (ready && audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
       session.setActive(true);
@@ -101,6 +114,7 @@ class Player {
           p -> {
             if (mp == p) {
               ready = true;
+              volume(level);
               play();
             }
           });

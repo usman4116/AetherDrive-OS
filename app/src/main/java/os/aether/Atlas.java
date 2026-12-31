@@ -69,7 +69,7 @@ class Atlas extends View {
     d.worker.execute(
         () -> {
           List<Roads.Edge> result = data.route(n, end);
-          post(
+          d.h.post(
               () -> {
                 if (origin == n && target == end && data == roads) {
                   path = result;

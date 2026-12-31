@@ -1,0 +1,10 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")/.."
+dir=${ROBO_HOME:-$PWD/.kit/robo}
+lock=$PWD/compliance/robo.sha256
+(cd "$dir" && sha256sum --quiet -c "$lock")
+cp=build/assembleDebug/classes:build/messages.jar:build/receiver.jar:.kit/kotlinc/lib/kotlin-stdlib.jar:.kit/junit-4.13.2.jar:.kit/hamcrest-core-1.3.jar
+while read -r hash name; do jar="$dir/$name"; [[ "$jar" == */android-all-* ]] || cp=$cp:$jar; done < "$lock"
+javac -proc:none -cp "$cp:$ANDROID_HOME/platforms/android-35/android.jar" -d build/ui tests/ui/*.java
+java -Xmx1024m -Djava.awt.headless=true -Drobolectric.offline=true -Drobolectric.dependency.dir="$dir" -cp "build/ui:$cp:$dir/android-all-instrumented-15-robolectric-12650502-i7.jar" org.junit.runner.JUnitCore os.aether.DashboardTest

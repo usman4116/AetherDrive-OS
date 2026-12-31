@@ -277,6 +277,13 @@ public class Dash extends Activity implements LocationListener {
 
   void refresh() {
     long now = time();
+    if (p.getBoolean("night", false) && appliedTheme != themeAt(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))
+        && (modal == null || !modal.isShowing())) {
+      int previousPage = page;
+      render();
+      if (previousPage <= 2 || allowed()) page(previousPage);
+      return;
+    }
     boolean was = m.active;
     m.tick(now);
     if (was && !m.active) record("Trip · " + Math.round(m.lastTrip) + " m");
@@ -345,8 +352,15 @@ public class Dash extends Activity implements LocationListener {
                   : ""));
   }
 
+  int appliedTheme = -1;
+
+  int themeAt(int hour) {
+    return p.getBoolean("night", false) && (hour >= 19 || hour < 6)
+        ? 6 : p.getInt("theme", 1);
+  }
+
   void render() {
-    int theme = p.getInt("theme", 1);
+    int theme = appliedTheme = themeAt(Calendar.getInstance().get(Calendar.HOUR_OF_DAY));
     light = theme == 0;
     bg = backgrounds[theme];
     ink = light ? 0xff122339 : 0xffeff5fc;
@@ -506,6 +520,23 @@ public class Dash extends Activity implements LocationListener {
             else player.play();
           });
       key(controls, "Next", () -> player.next(1));
+      LinearLayout seek = box(false);
+      add(b, seek, -1, dp(56), 0);
+      key(seek, "−15 s", () -> player.skip(-15000));
+      key(seek, "+15 s", () -> player.skip(15000));
+      TextView level = txt("Track volume  " + player.level + "%", 15);
+      add(b, level, -1, dp(36), 0);
+      SeekBar volume = new SeekBar(this);
+      volume.setProgress(player.level);
+      volume.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+        public void onProgressChanged(SeekBar slider, int value, boolean user) {
+          if (user) player.volume(value);
+          level.setText("Track volume  " + player.level + "%");
+        }
+        public void onStartTrackingTouch(SeekBar slider) {}
+        public void onStopTrackingTouch(SeekBar slider) {}
+      });
+      add(b, volume, -1, dp(54), 0);
       row(
           b,
           "Open audio playlist",
@@ -556,6 +587,12 @@ public class Dash extends Activity implements LocationListener {
           () -> info("Local history", p.getString("log", "No records yet")));
       return;
     }
+    row(b, "AMOLED 19:00–06:00   /   " + (p.getBoolean("night", false) ? "On" : "Off"),
+        () -> {
+          if (!parked()) return;
+          p.edit().putBoolean("night", !p.getBoolean("night", false)).apply();
+          render();
+        });
     row(
         b,
         "Theme   /   " + themes[p.getInt("theme", 1)],

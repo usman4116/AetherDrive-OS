@@ -100,12 +100,14 @@ class AndroidAutoEngine(private val context: Context?, private val tls: SSLConte
      * swap records on the wire and break the stream's MAC. It also meant a slow
      * socket write stalled the reader, and with it video, audio and touch.
      */
-    private val sendExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+    private val sendExecutor = java.util.concurrent.ThreadPoolExecutor(
+        1,1,0L,java.util.concurrent.TimeUnit.MILLISECONDS,
+        java.util.concurrent.ArrayBlockingQueue<Runnable>(96),java.util.concurrent.ThreadFactory { r ->
         Thread({
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
             r.run()
         }, "AapSendThread")
-    }
+    })
 
     /** Latest touch MOVE not yet written; newer moves replace it instead of queueing. */
     private val pendingMove = AtomicReference<Input.InputReport?>(null)
@@ -239,7 +241,7 @@ class AndroidAutoEngine(private val context: Context?, private val tls: SSLConte
 
             // Critical AAP Wire Protocol: When flags has 0x09 (FLAG_FIRST_FRAGMENT), the wire contains 4 bytes of total unfragmented length right after the header!
             if (flags == 0x09) {
-                val declaredTotal = dataIn.readInt()
+                require(dataIn.readInt() in 1..MAX_AAP_PAYLOAD)
             }
 
             if (length <= 0 || length > MAX_AAP_PAYLOAD) {

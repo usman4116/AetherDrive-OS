@@ -34,7 +34,8 @@ class AndroidAutoWirelessManager(
     private val bluetoothManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
     private val bluetoothAdapter: BluetoothAdapter? = bluetoothManager?.adapter
     private val isRunning = AtomicBoolean(false)
-    private var serverSocket: BluetoothServerSocket? = null
+    private val openLinks = java.util.concurrent.ConcurrentHashMap.newKeySet<BluetoothSocket>()
+    @Volatile private var serverSocket: BluetoothServerSocket? = null
     private var serverThread: Thread? = null
 
     @SuppressLint("MissingPermission")
@@ -87,10 +88,17 @@ class AndroidAutoWirelessManager(
         return try {
             val deviceName = try { device.name } catch (_: Exception) { "Paired Device" }
             val socket = device.createRfcommSocketToServiceRecord(AA_BT_UUID)
-            socket.connect()
+            openLinks.add(socket)
+            try {
+                if (!isRunning.get()) return false
+                socket.connect()
             onPhoneHandoffInitiated(deviceName)
-            handleBluetoothHandshake(socket, ssid, psk, localIp, port)
-            true
+                handleBluetoothHandshake(socket, ssid, psk, localIp, port)
+                true
+            } finally {
+                openLinks.remove(socket)
+                runCatching { socket.close() }
+            }
         } catch (e: Exception) {
             false
         }
@@ -101,6 +109,7 @@ class AndroidAutoWirelessManager(
         try {
             val server = bluetoothAdapter?.listenUsingRfcommWithServiceRecord("Android Auto Wireless", AA_BT_UUID)
             serverSocket = server
+            if (!isRunning.get()) { server?.close(); return }
             Log.i(TAG, "Android Auto Wireless RFCOMM server active on UUID: $AA_BT_UUID")
 
             while (isRunning.get()) {
@@ -127,6 +136,7 @@ class AndroidAutoWirelessManager(
         localIp: String,
         port: Int
     ) {
+        openLinks.add(socket)
         try {
             if (!isRunning.get() || socket.remoteDevice != chosen || chosen.bondState != BluetoothDevice.BOND_BONDED) return
             val output = socket.outputStream
@@ -138,8 +148,8 @@ class AndroidAutoWirelessManager(
                 .build()
             sendWirelessProtobuf(output, 1, startRequest.toByteArray())
 
-            // Brief delay to let the phone's Android Auto service process
-            Thread.sleep(500)
+            if (!Handoff.requested(socket.inputStream) || !isRunning.get() ||
+                chosen.bondState != BluetoothDevice.BOND_BONDED) return
 
             // 2. Send WifiInfoResponse (Type 3) with Wi-Fi credentials
             val infoResponse = Wireless.WifiInfoResponse.newBuilder()
@@ -155,20 +165,13 @@ class AndroidAutoWirelessManager(
         } catch (e: Exception) {
             Log.w(TAG, "Error during Bluetooth handshake with phone: ${e.message}")
         } finally {
+            openLinks.remove(socket)
             try { socket.close() } catch (_: Exception) {}
         }
     }
 
     private fun sendWirelessProtobuf(output: OutputStream, type: Short, payload: ByteArray) {
-        // Wireless Protobuf framing: [Length(2B)][Type(2B)][Payload]
-        val totalLength = 2 + payload.size
-        val buffer = ByteArray(4 + payload.size)
-        buffer[0] = ((totalLength shr 8) and 0xFF).toByte()
-        buffer[1] = (totalLength and 0xFF).toByte()
-        buffer[2] = ((type.toInt() shr 8) and 0xFF).toByte()
-        buffer[3] = (type.toInt() and 0xFF).toByte()
-        System.arraycopy(payload, 0, buffer, 4, payload.size)
-
+        val buffer = Handoff.packet(type.toInt(),payload)
         synchronized(output) {
             output.write(buffer)
             output.flush()
@@ -182,6 +185,8 @@ class AndroidAutoWirelessManager(
         try {
             serverSocket?.close()
         } catch (_: Exception) {}
+        openLinks.forEach { runCatching { it.close() } }
+        openLinks.clear()
         serverSocket = null
         serverThread?.interrupt()
         serverThread = null

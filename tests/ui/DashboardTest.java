@@ -1,0 +1,79 @@
+package os.aether;
+import org.junit.*;
+import org.junit.runner.RunWith;
+import org.robolectric.*;
+import org.robolectric.annotation.*;
+import org.robolectric.android.controller.ActivityController;
+import static org.junit.Assert.*;
+import android.widget.*;
+import android.view.View;
+import android.os.Looper;
+import java.time.Duration;
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk={27,35},manifest=Config.NONE,qualifiers="w800dp-h480dp-land")
+@GraphicsMode(GraphicsMode.Mode.LEGACY)
+@LooperMode(LooperMode.Mode.PAUSED)
+public class DashboardTest {
+ @Test public void onboardingAndUnknownSpeed(){
+  try(ActivityController<Dash> c=Robolectric.buildActivity(Dash.class).create()){
+   Dash d=c.get();assertEquals(9,d.dock.getChildCount());assertFalse(d.allowed());
+   assertTrue(d.setup); d.welcome(); assertTrue(d.modal.isShowing());d.modal.dismiss();
+   assertEquals("—",d.speed.getText().toString());
+  }
+ }
+ @Test public void modesAndProfiles(){
+  try(ActivityController<Dash> c=Robolectric.buildActivity(Dash.class).create()){
+   Dash d=c.get();d.p.edit().putString("name","Driver").putString("car","Hatchback").apply();
+   d.onProfile();
+   for(int i=0;i<8;i++){d.p.edit().putInt("theme",i).apply();d.render();assertEquals(d.backgrounds[i],d.bg);}
+   d.page(1);assertEquals(View.GONE,d.left.getVisibility());
+   d.page(2);assertNotNull(d.track);
+   d.player.skip(15000);d.player.volume(-1);assertEquals(0,d.player.level);
+   d.player.volume(110);assertEquals(100,d.player.level);
+   d.p.edit().putBoolean("night",true).apply();
+   for(int h=0;h<24;h++)assertEquals(h>=19||h<6?6:7,d.themeAt(h));
+   d.p.edit().putBoolean("night",false).apply();
+   d.page(4);d.refresh();assertEquals(0,d.page);
+   d.page(3);d.m.vehicle(d.time(),24);d.refresh();assertTrue(d.m.active);assertEquals(0,d.page);
+   d.m.vehicle(d.time(),0);d.refresh();assertFalse(d.allowed());assertEquals(Motion.State.TEMPORARILY_STOPPED,d.m.state);
+   d.saveTrip();d.onProfile();assertTrue(d.m.active);
+  }
+ }
+ @Test public void receiverRequiresCredentials(){
+  try(ActivityController<Projection> c=Robolectric.buildActivity(Projection.class).create()){
+   Projection a=c.get();assertFalse(a.ready());assertNull(a.engine);assertFalse(a.voice.isChecked());
+   a.wired();a.wireless();assertFalse(a.session);assertNull(a.listener);
+   a.stopLink();assertTrue(a.ended);
+  }
+ }
+ @Test public void drawAndLoseGps() throws Exception {
+  try(ActivityController<Dash> c=Robolectric.buildActivity(Dash.class).create();
+      java.io.InputStream in=java.nio.file.Files.newInputStream(java.nio.file.Paths.get("build/assets/region.bin"))){
+   Dash d=c.get(); Atlas a=d.atlas; Roads r=a.roads=new Roads(in);
+   Roads.Node n=r.index.values().iterator().next();
+   long t=d.time();assertTrue(d.m.location(t,t,n.x,n.y,4,4,.5,90));d.refresh();
+   assertFalse(d.allowed());assertEquals(14.4,d.m.speed,.01);
+   for(String name:r.index.keySet()){
+    if(r.index.get(name)==n || r.route(n,r.index.get(name))==null)continue;
+    d.destination(name);
+    d.worker.submit(()->{}).get();
+    Shadows.shadowOf(Looper.getMainLooper()).idle();break;
+   }
+   assertNotNull(a.path);assertFalse(a.path.isEmpty());
+   a.layout(0,0,600,400);a.draw(new android.graphics.Canvas(android.graphics.Bitmap.createBitmap(600,400,android.graphics.Bitmap.Config.ARGB_8888)));
+   org.robolectric.shadows.ShadowSystemClock.advanceBy(Duration.ofSeconds(5));
+   d.refresh();assertEquals("Waiting for GPS",a.cue);assertNull(a.path);assertFalse(d.allowed());
+  }
+ }
+ @Test public void setupRelocksOnMotion(){
+  try(ActivityController<Dash> c=Robolectric.buildActivity(Dash.class).create()){
+   Dash d=c.get();d.setup=false;
+   for(int i=0;i<15;i++){
+    org.robolectric.shadows.ShadowSystemClock.advanceBy(Duration.ofSeconds(1));
+    d.m.vehicle(d.time(),0);d.refresh();
+   }
+   assertTrue(d.allowed());d.page(4);assertEquals(4,d.page);
+   d.m.vehicle(d.time(),32);d.refresh();assertFalse(d.allowed());assertEquals(0,d.page);
+  }
+ }
+}
