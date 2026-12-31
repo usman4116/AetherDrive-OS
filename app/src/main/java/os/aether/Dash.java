@@ -51,6 +51,10 @@ public class Dash extends Activity implements LocationListener {
   Atlas atlas;
   Link link;
   Player player;
+  Guidance guidance;
+  int bodyVersion;
+  boolean hot;
+  long nextThermal;
   LinearLayout root, left, right, dock, top;
   TextView status, speed, label, name, vehicle, guide, details, track;
   int bg, ink, panel, accent, page, quality, profile;
@@ -127,6 +131,7 @@ public class Dash extends Activity implements LocationListener {
 
   public void onCreate(Bundle b) {
     super.onCreate(b);
+    guidance=new Guidance(this);
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     getWindow().setFlags(1024, 1024);
     db = getSharedPreferences("drive", 0);
@@ -136,6 +141,7 @@ public class Dash extends Activity implements LocationListener {
     player = new Player(this);
     mount = new Mount(this);
     car = new Car(this);
+    readBody(null);
     atlas = new Atlas(this);
     root = box(true);
     setContentView(root);
@@ -179,6 +185,7 @@ public class Dash extends Activity implements LocationListener {
   protected void onResume() {
     super.onResume();
     running = true;
+    guidance.start();
     mount.start();
     car.onResume();
     listen();
@@ -187,6 +194,7 @@ public class Dash extends Activity implements LocationListener {
 
   protected void onPause() {
     running = false;
+    guidance.stop();
     mount.stop();
     h.removeCallbacks(tick);
     car.onPause();
@@ -202,6 +210,7 @@ public class Dash extends Activity implements LocationListener {
     link.close();
     player.clear();
     player.session.release();
+    guidance.stop();
     worker.shutdownNow();
     super.onDestroy();
   }
@@ -265,13 +274,18 @@ public class Dash extends Activity implements LocationListener {
         public void run() {
           if (!running) return;
           long now = time();
+          if(Build.VERSION.SDK_INT>=29 && now>=nextThermal){
+            nextThermal=now+10000;
+            try { hot=getSystemService(PowerManager.class).getCurrentThermalStatus()>=PowerManager.THERMAL_STATUS_MODERATE; }
+            catch(RuntimeException ignored) { hot=false; }
+          }
           if (now - lastRender >= 450) {
             refresh();
             lastRender = now;
           }
           if (car.velocity != 0) car.requestRender();
           h.postDelayed(
-              this, car.velocity == 0 ? 500 : quality == 0 ? 100 : quality == 1 ? 45 : 25);
+              this, car.velocity == 0 ? 500 : hot || quality == 0 ? 100 : quality == 1 ? 45 : 25);
         }
       };
 
@@ -309,7 +323,8 @@ public class Dash extends Activity implements LocationListener {
             + "     /     "
             + signal
             + "     /     "
-            + link.status);
+            + link.display(now) + (hot ? " · Thermal limit" : "")
+            + (due() && allowed() ? " · Service due" : ""));
     boolean miles = p.getBoolean("mph", false);
     updateLabel(speed, m.speed < 0 ? "—" : String.valueOf(Math.round(m.speed * (miles ? .621371 : 1))));
     updateLabel(label,
@@ -320,6 +335,8 @@ public class Dash extends Activity implements LocationListener {
             + (m.state == Motion.State.MOVING_DIRECTION_UNKNOWN
                 ? "Moving · direction unknown"
                 : m.state.toString().replace('_', ' ').toLowerCase(Locale.ROOT)));
+    updateLabel(vehicle,p.getString("car", "Choose vehicle") + "   ·   "
+        + (car.mesh==null ? "Generic "+car.shape.name : "Imported GLB"));
     car.unlocked = allowed();
     float v = (float) Math.max(0, m.speed) * (m.state == Motion.State.ESTIMATED_REVERSING ? -1 : 1);
     if (car.velocity != v) {
@@ -330,6 +347,7 @@ public class Dash extends Activity implements LocationListener {
     atlas.invalidateFix();
     if (gpsOk != hadGps) {
       hadGps = gpsOk;
+      if(!gpsOk) guidance.reset();
       atlas.invalidate();
     }
     updateLabel(guide,
@@ -337,13 +355,15 @@ public class Dash extends Activity implements LocationListener {
             ? "OFFLINE    /    "
                 + (atlas.roads == null ? (readingMap ? "LOADING" : "NO REGION") : "SEARCH STREETS")
             : atlas.cue);
+    long minutes=atlas.path==null ? 0 : Atlas.minutes(atlas.remaining,m.speed);
     updateLabel(details,
         String.format(
             Locale.US,
             "Trip   %.2f %s     ·     %s",
             m.meters / (miles ? 1609.344 : 1000),
             miles ? "mi" : "km",
-            gpsOk ? String.format(Locale.US, "%.5f, %.5f", m.lat, m.lon) : "No position"));
+            minutes>0 ? "~"+minutes+" min at current speed" :
+              gpsOk ? String.format(Locale.US, "%.5f, %.5f", m.lat, m.lon) : "No position"));
     if (page == 2 && track != null)
       updateLabel(track,
           player.title
@@ -595,7 +615,26 @@ public class Dash extends Activity implements LocationListener {
                   "Wheels",
                   new String[] {"5", "6", "10"},
                   i -> number("spokes", new int[] {5, 6, 10}[i])));
+      row(b, "Load static GLB body · local file", () ->
+          select("Use a model you own or have permission to use",new String[]{"Choose GLB file"},i->pick("glb")));
+      row(b, "Remove GLB and use standard body", () -> {
+        if(!parked())return;
+        bodyVersion++;
+        File f=bodyFile();
+        if(f.exists() && !f.delete()){say("Could not remove GLB");return;}
+        car.mesh=null;car.requestRender();say("Standard body restored");
+      });
       row(b, "Import body dimensions", () -> pick("body"));
+      long due=p.getLong("service",0);
+      String when=due==0 ? "Set date" : new SimpleDateFormat("dd MMM yyyy",Locale.US).format(new Date(due));
+      row(b, "Next service · "+when, () -> select("Maintenance",new String[]{"Choose due date","Mark serviced","Clear reminder"},i-> {
+        if(i==0) serviceDate();
+        else {
+          if(i==1)record("Service completed");
+          p.edit().remove("service").apply();
+          page(3);
+        }
+      }));
       row(b, "Add service or fuel entry", () -> input("Maintenance or fuel", s -> record(s)));
       row(
           b,
@@ -644,6 +683,11 @@ public class Dash extends Activity implements LocationListener {
                   m.endDelay = mins * 60000L;
                   number("delay", mins);
                 }));
+    row(b,"Offline voice cues   /   "+(p.getBoolean("spoken",false) ? "On":"Off"),()->{
+      if(!parked())return;
+      p.edit().putBoolean("spoken",!p.getBoolean("spoken",false)).apply();
+      guidance.stop();guidance.start();page(4);
+    });
     row(b, "Import offline map", () -> pick("map"));
     row(
         b,
@@ -847,7 +891,11 @@ public class Dash extends Activity implements LocationListener {
           player.title = "Choose audio";
           db.edit().putInt("id", i).putInt("count", Math.max(i + 1, n)).apply();
           atlas.target = null;
+          guidance.stop();
           onProfile();
+          car.mesh=null;
+          readBody(null);
+          guidance.start();
           render();
           if (setup) welcome();
         });
@@ -864,6 +912,7 @@ public class Dash extends Activity implements LocationListener {
         i -> {
           if (i == 2) {
             atlas.target = null;
+            guidance.reset();
             atlas.update();
             atlas.invalidate();
             return;
@@ -898,6 +947,7 @@ public class Dash extends Activity implements LocationListener {
       say("No saved street in this region");
       return;
     }
+    guidance.reset();
     atlas.origin = null;
     atlas.target = atlas.roads.index.get(s);
     p.edit().putString("dest", s).apply();
@@ -1085,7 +1135,7 @@ public class Dash extends Activity implements LocationListener {
           "bluetooth",
           "wifi"
         }) s += k + "   " + pm.hasSystemFeature("android.hardware." + k) + "\n";
-    info("Diagnostics", s + m.source + "   " + m.state + "\n" + link.status);
+    info("Diagnostics", s + m.source + "   " + m.state + "\n" + link.display(time()));
   }
 
   void pick(String action) {
@@ -1178,6 +1228,7 @@ public class Dash extends Activity implements LocationListener {
       player.next(0);
     } else if (u != null && "content".equals(u.getScheme())) {
       if (fileAction.equals("map")) load(u);
+      if (fileAction.equals("glb")) readBody(u);
       if (fileAction.equals("body"))
         worker.execute(
             () -> {
@@ -1198,6 +1249,51 @@ public class Dash extends Activity implements LocationListener {
               }
             });
     }
+  }
+
+  boolean due() {
+    long date=p.getLong("service",0);
+    return date>0 && System.currentTimeMillis()>=date;
+  }
+
+  void serviceDate(){
+    Calendar day=Calendar.getInstance();
+    DatePickerDialog picker=new DatePickerDialog(this,(view,y,m,d)->{
+      if(!allowed())return;
+      day.clear();day.set(y,m,d);
+      p.edit().putLong("service",day.getTimeInMillis()).apply();
+      page(3);
+    },day.get(Calendar.YEAR),day.get(Calendar.MONTH),day.get(Calendar.DAY_OF_MONTH));
+    modal=picker;
+    picker.show();
+  }
+
+  File bodyFile(){return new File(getFilesDir(),"driver-"+profile+".glb");}
+
+  void readBody(Uri uri){
+    int version=++bodyVersion;
+    File file=bodyFile();
+    if(uri==null && !file.exists())return;
+    worker.execute(()->{
+      try{
+        byte[] raw=Roads.bytes(uri==null ? new FileInputStream(file)
+            :getContentResolver().openInputStream(uri),BodyMesh.LIMIT);
+        BodyMesh mesh=new BodyMesh(raw);
+        File temp=uri==null?null:File.createTempFile("body",".tmp",getFilesDir());
+        if(temp!=null)try(FileOutputStream out=new FileOutputStream(temp)){
+          out.write(raw);out.getFD().sync();
+        }
+        h.post(()->{
+          if(isDestroyed() || version!=bodyVersion || (uri!=null && (m.active || m.speed>0))){
+            if(temp!=null)temp.delete();
+            return;
+          }
+          if(temp!=null && !temp.renameTo(file)){temp.delete();say("Cannot save model");return;}
+          car.mesh=mesh;car.requestRender();
+          if(uri!=null)say("Static GLB body loaded");
+        });
+      }catch(Exception e){h.post(()->say("Unsupported GLB · check geometry and size"));}
+    });
   }
 
   boolean readingMap;
@@ -1233,6 +1329,7 @@ public class Dash extends Activity implements LocationListener {
             h.post(
                 () -> {
                   atlas.target = null;
+                  guidance.reset();
                   readingMap = false;
                   atlas.roads = roads;
                   atlas.update();

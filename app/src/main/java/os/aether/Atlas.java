@@ -10,6 +10,10 @@ class Atlas extends View {
   Roads.Node target, origin;
   List<Roads.Edge> path;
   String cue = "";
+  double remaining;
+  static long minutes(double meters, double kmh) {
+    return meters>0 && kmh>=5 ? (long)Math.ceil(meters*.06/kmh) : 0;
+  }
   float zoom = 1;
   float[] segments = new float[0];
   boolean inside = true;
@@ -73,7 +77,10 @@ class Atlas extends View {
               () -> {
                 if (origin == n && target == end && data == roads) {
                   path = result;
+                  remaining=0;
+                  if (result!=null) for (Roads.Edge edge:result) remaining+=edge.length;
                   cue = Roads.guide(path);
+                  d.guidance.announce(path);
                   invalidate();
                 }
               });

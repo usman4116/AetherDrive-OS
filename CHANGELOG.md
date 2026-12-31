@@ -1,3 +1,10 @@
+# 0.3.0 diagnostic alpha
+
+- Added phone media browsing, persistent opt-in audio selection, manufacturer shortcuts and a connection checklist.
+- Added optional single-session receiver recovery, per-reading OBD timeout, adapter retry and thermal frame limiting.
+- Added restricted GLB geometry, local service dates, offline English guidance and remaining time at current speed.
+- Added Android playback instrumentation, UI coverage, test dependency caching and checksum checks.
+
 # 0.2.1 diagnostic alpha
 
 - Skip unchanged dashboard text to let Android accessibility and UI automation settle after startup. Remove stale XML before emulator assertions.

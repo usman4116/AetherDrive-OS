@@ -5,14 +5,18 @@ mkdir -p .kit
 cd .kit
 function obtain() {
   local src=$1 f=${1##*/}
-  [[ -f "$f" ]] || curl -fsSL "$src" -o "$f"
+  if [[ ! -f "$f" ]]; then
+    curl --retry 2 -fsSL "$src" -o "$f.tmp" ||
+      curl --retry 2 -fsSL "https://maven-central.storage-download.googleapis.com/maven2/${src#"$base/"}" -o "$f.tmp"
+    mv "$f.tmp" "$f"
+  fi
 }
 base=https://repo.maven.apache.org/maven2
 obtain "$base/com/google/protobuf/protobuf-java/3.25.8/protobuf-java-3.25.8.jar"
 obtain "$base/junit/junit/4.13.2/junit-4.13.2.jar"
 obtain "$base/org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3.jar"
 if [[ ! -f kotlin.zip ]]; then
- curl -fsSL https://github.com/JetBrains/kotlin/releases/download/v1.9.24/kotlin-compiler-1.9.24.zip -o kotlin.zip
+ curl --retry 2 -fsSL https://github.com/JetBrains/kotlin/releases/download/v1.9.24/kotlin-compiler-1.9.24.zip -o kotlin.zip
 fi
 grep -v kotlinc/ ../compliance/sdk.sha256 | sha256sum -c -
 unzip -qo kotlin.zip

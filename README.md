@@ -1,4 +1,4 @@
-# AetherDrive OS · 0.2.1 diagnostic alpha
+# AetherDrive OS · 0.3.0 diagnostic alpha
 AetherSync Technology · native Android · API 26+ target devices
 
 This is an experimental, local infotainment application. It is intended for bench evaluation. Do not rely on the display for safe driving, route legality, parking decisions or vehicle control. It does not replace Android. Review KNOWN_LIMITATIONS.md before installing.
@@ -11,11 +11,15 @@ This is an experimental, local infotainment application. It is intended for benc
 4. Map opens the offline view. A small Lahore region is bundled. Use the header to find a named street. Guidance requires a GPS fix near the graph. See OFFLINE_MAPS.md.
 5. Music opens the local document picker for one or more tracks. External apps launch through Apps. Read CONNECTIVITY.md before attempting Bluetooth or projection.
 
-## What's new
+## Using Android Auto
 
-Auto includes experimental USB and wireless receiver code. Both paths require an authorized receiver identity and the phone trust authority. Neither has been qualified with a phone. Read [connection setup](CONNECTIVITY.md) before testing. CarPlay requires separate authorized equipment.
+* **On a phone**, choose Auto → Phone music library while safely parked and select local tracks. A compatible system Android Auto host can browse this playlist over the connection the car provides. The dashboard itself is local to this APK. Google may limit discovery of sideloaded apps.
+* **On a head unit**, choose Auto → Connection checklist. If your manufacturer provides a licensed receiver, choose its system app with the factory shortcut picker. The manufacturer handles wired and wireless projection. CarPlay also supports a factory shortcut where available.
+* **Experimental receiver** requires a provisioned identity and a trusted phone CA. It has no end-to-end hardware qualification. Read [connection setup](CONNECTIVITY.md) before testing.
 
-Garage exports a private, unencrypted profile copy. Restore creates a separate driver and retains the original. The file includes the vehicle, appearance, units and journal. Trip state, destinations, paired devices, shortcuts and credentials stay out of the backup. Apps lets you pin launchers by driver. Music adds volume and 15-second seeking. Settings can switch to AMOLED between 19:00 and 06:00 local time.
+## Additional features
+
+Garage supports restricted GLB imports, a dated service reminder and local profile copies. Settings offers optional offline English voice cues and night mode. Travel time extrapolates current speed without traffic. OBD measurements expire individually. On Android 10+ the renderer can lower its frame rate in response to thermal pressure.
 
 ## Evidence and scope
 

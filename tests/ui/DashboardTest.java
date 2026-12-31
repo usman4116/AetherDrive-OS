@@ -150,4 +150,56 @@ public class DashboardTest {
    d.receiver(false);assertFalse(d.modal.isShowing());
   }
  }
+ @Test public void retryRequiresEstablishedOptInSession() throws Exception {
+  try(ActivityController<Projection> c=Robolectric.buildActivity(Projection.class).create()){
+    Projection a=c.get();
+    a.session=true;a.activeUsb="fixture";a.tls=javax.net.ssl.SSLContext.getDefault();
+    assertFalse(a.canRetry());a.recover.setChecked(true);assertFalse(a.canRetry());
+    a.projected=true;assertTrue(a.canRetry());
+    a.lost();assertTrue(a.retried);assertFalse(a.projected);assertFalse(a.voice.isChecked());
+    a.projected=true;assertFalse(a.canRetry());a.stopLink();assertNull(a.tls);
+  }
+ }
+ @Test public void reminderAndRouteCues(){
+  try(ActivityController<Dash> c=Robolectric.buildActivity(Dash.class).create()){
+    Dash d=c.get();assertFalse(d.due());d.p.edit().putLong("service",1).apply();assertTrue(d.due());
+    d.p.edit().putLong("service",Long.MAX_VALUE).apply();assertFalse(d.due());
+    assertEquals(0,Atlas.minutes(800,0));assertEquals(0,Atlas.minutes(1000,-1));
+    assertEquals(3,Atlas.minutes(1400,30));
+    assertEquals("",Guidance.instruction(null));
+    assertEquals("Near destination",Guidance.instruction(java.util.Collections.emptyList()));
+    Roads.Node a=new Roads.Node(0,0,0),b=new Roads.Node(1,0.01,0),e=new Roads.Node(2,.01,.01);
+    Roads.Edge straight=new Roads.Edge(a,b,"First",450),right=new Roads.Edge(b,e,"Second",50);
+    java.util.List<Roads.Edge> path=java.util.Arrays.asList(straight,right);
+    assertEquals("",Guidance.instruction(path));
+    straight.length=270;assertEquals("Ahead, Right onto Second",Guidance.instruction(path));
+    straight.length=40;assertEquals("Soon, Right onto Second",Guidance.instruction(path));
+  }
+ }
+ @Test public void staticMeshValidation() throws Exception {
+   String doc="{asset:{version:'2.0'},buffers:[{byteLength:36}],nodes:[{mesh:0}],meshes:[{primitives:[{attributes:{POSITION:0}}]}],bufferViews:[{buffer:0,byteLength:36}],accessors:[{bufferView:0,type:'VEC3',count:3,componentType:5126}]}";
+   doc=doc.replaceAll("([a-zA-Z0-9]+):","\\\"$1\\\":").replace((char)39,(char)34);
+   while(doc.length()%4!=0)doc+=" ";
+   java.nio.ByteBuffer b=java.nio.ByteBuffer.allocate(doc.length()+64).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+   b.putInt(0x46546c67).putInt(2).putInt(b.capacity()).putInt(doc.length()).putInt(0x4e4f534a);
+   b.put(doc.getBytes("UTF-8")).putInt(36).putInt(0x004e4942);
+   for(float v:new float[]{0,0,0,3,0,0,1,1,1})b.putFloat(v);
+   BodyMesh mesh=new BodyMesh(b.array());assertEquals(9,mesh.positions.limit());assertEquals(1,mesh.brightness.length);
+   b.putFloat(b.capacity()-4,Float.NaN);
+   assertThrows(IllegalArgumentException.class,()->new BodyMesh(b.array()));
+   b.putInt(8,Integer.MAX_VALUE);
+   assertThrows(IllegalArgumentException.class,()->new BodyMesh(b.array()));
+   assertThrows(IllegalArgumentException.class,()->new BodyMesh(new byte[BodyMesh.LIMIT+1]));
+ }
+
+ @Test public void obdReadingsExpireSeparately() {
+  try(ActivityController<Dash> c=Robolectric.buildActivity(Dash.class).create()){
+    Link link=c.get().link;
+    link.sample(12,2000,1);link.sample(5,85,1500);link.sample(13,45,2000);
+    assertEquals("OBD · 2000 rpm  85 °C",link.display(2500));
+    assertEquals("OBD · — rpm  85 °C",link.display(4000));
+    assertEquals("OBD · — rpm  — °C",link.display(6000));
+    link.close();assertEquals("OBD offline",link.display(6500));assertEquals(-1,c.get().m.vehicle);
+  }
+ }
 }

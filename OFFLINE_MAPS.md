@@ -9,3 +9,5 @@ Install osmium 4.4.0 for Python 3.12 and obtain a licensed OSM PBF. The source f
     python scripts/map.py pakistan-latest.osm.pbf Lahore-UMT.admap 31.451 74.294 .038
 
 The final arguments are latitude, longitude, half-width in degrees. Reduce area to fit 35,000 vertices, 55,000 segments and 4 MB. The first line is the lowercase SHA-256 of the remaining UTF-8 text. Body starts with a vertex count, then latitude longitude pairs, then zero-based source, destination, bidirectional flag and street name per line. Retain the ODbL notices. Use OSM-based packages only, as attribution is fixed.
+
+The trip footer estimates minutes from remaining route length and current speed at 5 km/h and above. This is a constant-speed estimate without congestion or stopping time. Settings → Offline voice cues uses an installed English voice marked as offline. The next maneuver may be announced inside 300 m and again inside 65 m. Missing voice data leaves visual guidance available. Cues end when the activity pauses or GPS expires. No road qualification has been performed.

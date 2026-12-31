@@ -56,6 +56,7 @@ public final class Projection extends Activity {
             else {
               session = false;
               voice.setEnabled(true);
+              recover.setEnabled(true);
               message("USB access declined. Select the phone to retry.");
             }
           } else if (UsbManager.ACTION_USB_DEVICE_DETACHED.equals(i.getAction())
@@ -84,6 +85,79 @@ public final class Projection extends Activity {
         });
   }
 
+  BluetoothDevice selectedPhone;
+  int generation;
+  boolean retried;
+  CheckBox recover;
+
+  void installRenderer() {
+    int current = ++generation;
+    renderer = new ProjectionMediaRenderer((width, height) -> {
+      main.post(() -> {
+        if (ended || generation != current) return;
+        projected = true;
+        choices.setVisibility(View.GONE);
+        overlay.setVisibility(View.GONE);
+      });
+      return Unit.INSTANCE;
+    }, reason -> {
+      main.post(() -> {
+        if (!ended && generation == current) lost();
+      });
+      return Unit.INSTANCE;
+    });
+    renderer.setKeyframeRequester(() -> {
+      AndroidAutoEngine e = engine;
+      if (e != null && generation == current) e.requestKeyframe();
+      return Unit.INSTANCE;
+    });
+    screen.getHolder().addCallback(renderer);
+  }
+
+  boolean canRetry() {
+    return !ended && !isFinishing() && session && projected && !retried && recover.isChecked()
+        && tls != null && (activeUsb != null || selectedPhone != null);
+  }
+
+  void lost() {
+    if (!canRetry()) {
+      fail("Connection ended. Check the phone and credentials. Return to Auto to retry.");
+      return;
+    }
+    retried = true;
+    projected = false;
+    generation++;
+    choices.setVisibility(View.VISIBLE);
+    overlay.setVisibility(View.VISIBLE);
+    message("Connection interrupted · retrying once with the same device");
+    screen.getHolder().removeCallback(renderer);
+    renderer.stop();
+    AndroidAutoEngine old = engine;
+    engine = null;
+    if (old != null) old.stop();
+    mic.setVisibility(View.GONE);
+    voice.setChecked(false);
+    main.postDelayed(() -> {
+      if (ended || isFinishing()) return;
+      try {
+        installRenderer();
+        SurfaceHolder holder = screen.getHolder();
+        if (holder.getSurface().isValid()) renderer.surfaceCreated(holder);
+        if (activeUsb != null) {
+          UsbDevice phone = usb.getDeviceList().get(activeUsb);
+          if (phone != null && usb.hasPermission(phone) && UsbAoa.INSTANCE.isAccessoryMode(phone)) {
+            open(phone);
+            return;
+          }
+        } else if (selectedPhone != null && selectedPhone.getBondState() == BluetoothDevice.BOND_BONDED) {
+          startHotspot(selectedPhone);
+          return;
+        }
+      } catch (RuntimeException ignored) {}
+      fail("Device unavailable. Return to Auto to reconnect.");
+    }, 1800);
+  }
+
   void action(String label, Runnable work) {
     Button b = new Button(this);
     b.setAllCaps(false);
@@ -91,7 +165,7 @@ public final class Projection extends Activity {
     b.setMinHeight((int) (48 * getResources().getDisplayMetrics().density));
     b.setOnClickListener(
         v -> {
-          if (!ended || label.startsWith("Return")) work.run();
+          if (label.startsWith("Return") || (!ended && !session && expected == null)) work.run();
         });
     choices.addView(b, -1, -2);
   }
@@ -127,39 +201,7 @@ public final class Projection extends Activity {
                 new FrameLayout.LayoutParams(size.getFirst(), size.getSecond(), Gravity.CENTER));
         });
     VideoLayout.INSTANCE.setFitScreen(this, false);
-    renderer =
-        new ProjectionMediaRenderer(
-            (w, h) -> {
-              main.post(
-                  () -> {
-                    if (!ended) {
-                      projected = true;
-                      choices.setVisibility(View.GONE);
-                      overlay.setVisibility(View.GONE);
-                    }
-                  });
-              return Unit.INSTANCE;
-            },
-            reason -> {
-              message("Session closed. Check phone and credentials. Return to Auto to retry.");
-              main.post(
-                  () -> {
-                    if (!ended) {
-                      projected = false;
-                      choices.setVisibility(View.VISIBLE);
-                      overlay.setVisibility(View.VISIBLE);
-                      stopLink();
-                    }
-                  });
-              return Unit.INSTANCE;
-            });
-    renderer.setKeyframeRequester(
-        () -> {
-          AndroidAutoEngine e = engine;
-          if (e != null) e.requestKeyframe();
-          return Unit.INSTANCE;
-        });
-    screen.getHolder().addCallback(renderer);
+    installRenderer();
     screen.setOnTouchListener(
         (v, e) -> {
           if (!projected || engine == null || v.getWidth() == 0 || v.getHeight() == 0) return false;
@@ -183,6 +225,9 @@ public final class Projection extends Activity {
     voice = new CheckBox(this);
     voice.setText("Allow voice input during this session");
     choices.addView(voice);
+    recover = new CheckBox(this);
+    recover.setText("Retry once after video loss · microphone resets to off");
+    choices.addView(recover);
     voice.setOnCheckedChangeListener(
         (v, on) -> {
           if (on && checkSelfPermission("android.permission.RECORD_AUDIO") != 0)
@@ -360,6 +405,7 @@ public final class Projection extends Activity {
     if (ended || tls == null || engine != null) return;
     session = true;
     voice.setEnabled(false);
+    recover.setEnabled(false);
     boolean accessory = UsbAoa.INSTANCE.isAccessoryMode(phone);
     if (accessory) activeUsb = phone.getDeviceName();
     message(accessory ? "Opening USB accessory…" : "Requesting Android accessory mode…");
@@ -424,8 +470,10 @@ public final class Projection extends Activity {
   }
 
   void startHotspot(BluetoothDevice phone) {
+    selectedPhone = phone;
     session = true;
     voice.setEnabled(false);
+    recover.setEnabled(false);
     message("Opening temporary hotspot…");
     hotspot.start(
         c -> {
@@ -495,10 +543,11 @@ public final class Projection extends Activity {
                     main.post(() -> mic.setVisibility(on && !ended ? 0 : 8));
                     return Unit.INSTANCE;
                   });
+          int current = generation;
           engine.start(link, renderer);
           main.postDelayed(
               () -> {
-                if (!ended && !projected) {
+                if (!ended && !projected && current == generation) {
                   fail("No authenticated video within 35 s. Retry from Auto.");
                 }
               },
@@ -521,6 +570,9 @@ public final class Projection extends Activity {
   void stopLink() {
     if (ended) return;
     ended = true;
+    generation++;
+    tls = null;
+    selectedPhone = null;
     if (listener != null)
       try {
         listener.close();

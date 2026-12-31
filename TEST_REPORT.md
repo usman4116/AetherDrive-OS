@@ -1,8 +1,8 @@
-# Diagnostic verification · 0.2 · 31 December 2026
+# Diagnostic verification · 0.3 · 31 December 2026
 
 ## Reproducible software tests
 
-Run scripts/build test from the root. The tests use Java assertions with synthetic inputs, separate from APK sources. They read the actual packaged region and all three external body presets. No recorded driving trace or hardware is represented. The original files directly under docs/test-results refer to 0.1. See the v0.2 subdirectory for current logs.
+Run scripts/build test from the root. The tests use Java assertions with synthetic inputs, separate from APK sources. They read the actual packaged region and all three external body presets. No recorded driving trace or hardware is represented. The original files directly under docs/test-results refer to 0.1. See the v0.3 subdirectory for current logs.
 
 | Area | Outcome | Scope |
 |---|---|---|
@@ -13,7 +13,7 @@ Run scripts/build test from the root. The tests use Java assertions with synthet
 | Lahore package | Passed JVM | 19,165 vertices, 24,231 segments and 351 named streets. All 20 routes from vertex zero to the last 20 vertices were connected. This does not measure accuracy or coverage. |
 | Presets | Passed JVM | Three imported shape payloads validated, NaN rejected |
 | Receiver | 28 JUnit checks passed | AAP and wireless framing, service declarations, H.264 parameter sets and screen geometry. No phone or vehicle is simulated by these checks. |
-| Dashboard | 16 Robolectric checks passed | Eight tests each on API 27 and 35. Covers setup, themes, speed locks, route drawing and GPS loss, missing credentials, visible failure, idle refresh and portable profile safeguards. Android graphics are simulated. |
+| Dashboard | 28 Robolectric checks passed | Fourteen tests each on API 27 and 35. Covers setup, themes, speed locks, route drawing and GPS loss, missing credentials, visible failure, idle refresh and portable profile safeguards. Also tests media service access, factory shortcut defaults, GLB validation, OBD freshness, service dates, guidance thresholds and retry gates. Android graphics are simulated. |
 
 ## Emulator notes
 
@@ -35,3 +35,7 @@ Use a passenger or a stationary test bench. Record an independent reference and 
 ## Build checks
 
 Run scripts/build assembleDebug, scripts/build assembleRelease and scripts/ui as described in BUILD_INSTRUCTIONS.md. The debug signing identity is development-only and may differ between machines. Target Android 8 or later. No production qualification is claimed.
+
+## Android 11 instrumentation
+
+On a disposable API 30 emulator, run scripts/device-test after assembling debug, then scripts/smoke. A separate test APK creates a short silent WAV, binds the phone media service using the application's own identity, browses one item and checks playback state changes for media ID, pause, resume, stop and search. It issues a seek command and restores the prior playlist. The intermediate [hosted run](https://github.com/usman4116/AetherDrive-OS/actions/runs/52908540895) passed. This does not test a real Google host, sound quality, Bluetooth, Wi-Fi projection or USB accessory negotiation. Check the latest Actions run for the exact revision.

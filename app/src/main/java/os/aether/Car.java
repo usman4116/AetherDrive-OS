@@ -15,6 +15,7 @@ final class Car extends GLSurfaceView implements GLSurfaceView.Renderer {
   volatile boolean unlocked;
   volatile int paint, back, spokes = 6;
   volatile Shape shape;
+  volatile BodyMesh mesh;
   float aspect, phase, angle, x0;
   long frame;
   GL10 gl;
@@ -135,6 +136,8 @@ final class Car extends GLSurfaceView implements GLSurfaceView.Renderer {
           quad(0x768597, 1, a, 0, b, a + .92f, 0, b, a + .92f, 0, b + .045f, a, 0, b + .045f);
         }
     quad(0x191d26, .65f, -l, .01f, -.83f, l, .01f, -.83f, l, .01f, .83f, -l, .01f, .83f);
+    BodyMesh imported = mesh;
+    if (imported != null) { imported.draw(g,c); return; }
     slab(0x303845, -l + .06f, l - .05f, .8f, .19f, -l, l, .84f, .34f);
     slab(c, -l, l, .84f, .34f, -l + .05f, l - .05f, .88f, .74f);
     slab(c, -l + .05f, l - .05f, .88f, .74f, -l + .1f, l - .22f, .82f, .97f);

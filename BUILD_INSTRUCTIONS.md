@@ -38,3 +38,5 @@ The aligned file build/assembleRelease/unsigned.apk has debugging disabled. Use 
     "$BT/apksigner" verify --verbose --print-certs AetherDrive-release.apk
 
 Build commands reproduce the workflow. ZIP timestamps and signatures can differ. Hardware testing remains mandatory before release.
+
+For disposable emulator tests run scripts/device-test followed by scripts/smoke after assembling debug. This test needs a fresh API 30 emulator with adb access and a shared local debug signing key for both APKs. Test instrumentation is a separate package and is never part of the runtime DEX.
