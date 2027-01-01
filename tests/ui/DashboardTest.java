@@ -220,6 +220,16 @@ public class DashboardTest {
   }
  }
 
+ @Test public void playlistCallbackAfterShutdownIsIgnored(){
+  org.robolectric.android.controller.ServiceController<AutoMusic> c=Robolectric.buildService(AutoMusic.class).create();
+  AutoMusic service=c.get();
+  c.destroy();
+  service.prefs.edit().putString(AutoMusic.ROOT,"[\"content://audio/late.mp3\"]").apply();
+  service.onSharedPreferenceChanged(service.prefs,AutoMusic.ROOT);
+  assertFalse(service.player.songs.contains(android.net.Uri.parse("content://audio/late.mp3")));
+  service.prefs.edit().remove(AutoMusic.ROOT).apply();
+ }
+
  @Test public void elapsedTimeCorrectionIsBounded(){
   long epoch=1798823425000L;
   assertEquals(6800,Dash.gpsElapsed(6800,7000,epoch));

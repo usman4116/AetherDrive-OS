@@ -84,6 +84,7 @@ class Player {
   }
 
   void setQueue(List<Uri> items, Runnable updated) {
+    if (lookup.isShutdown()) return;
     clear();
     int current = ++generation;
     names.clear();

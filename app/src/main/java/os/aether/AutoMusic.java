@@ -17,6 +17,7 @@ public final class AutoMusic extends MediaBrowserService
   static final String HOST = "com.google.android.projection.gearhead", ROOT = "playlist";
   static final int LIMIT = 80;
   Player player;
+  private boolean destroyed;
   SharedPreferences prefs;
 
   static SharedPreferences library(Context c) {
@@ -76,7 +77,8 @@ public final class AutoMusic extends MediaBrowserService
   }
 
   public void onSharedPreferenceChanged(SharedPreferences source, String key) {
-    if (ROOT.equals(key)) {
+    // SharedPreferences may have queued a callback before unregistration.
+    if (!destroyed && ROOT.equals(key)) {
       reload();
       notifyChildrenChanged(ROOT);
     }
@@ -112,6 +114,7 @@ public final class AutoMusic extends MediaBrowserService
   }
 
   public void onDestroy() {
+    destroyed = true;
     prefs.unregisterOnSharedPreferenceChangeListener(this);
     player.close();
     super.onDestroy();
