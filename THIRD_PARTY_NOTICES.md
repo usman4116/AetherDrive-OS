@@ -1,6 +1,6 @@
 AetherDrive original application and procedural bodies © 2026 AetherSync Technology. Apache License 2.0. Gradle wrapper is distributed under Apache 2.0, copyright Gradle Inc. and contributors. The Android platform is supplied by the device.
 
-The bundled Lahore-UMT.admap road database is © OpenStreetMap contributors under ODbL 1.0 and is distributed separately in source under that same license. See https://www.openstreetmap.org/copyright and https://opendatacommons.org/licenses/odbl/1-0/ . Extract via https://download.geofabrik.de/asia/pakistan.html . Map generation instructions are in OFFLINE_MAPS.md. The Apache license does not cover the map.
+The Lahore.admap.gz road database and Lahore-UMT.admap test fixture are © OpenStreetMap contributors under ODbL 1.0 and are distributed separately in source under that same license. See https://www.openstreetmap.org/copyright and https://opendatacommons.org/licenses/odbl/1-0/ . Extract via https://download.geofabrik.de/asia/pakistan.html . Map generation instructions are in OFFLINE_MAPS.md. The Apache license does not cover the map.
 
 Car and protocol names identify user choices or external applications. No OEM artwork is bundled. See receiver/CHANGES.md for integrated AGPL receiver code and full provenance. No affiliation or certification is implied.
 

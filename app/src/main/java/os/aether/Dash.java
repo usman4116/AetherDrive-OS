@@ -255,8 +255,7 @@ public class Dash extends Activity implements LocationListener {
 
   protected void onDestroy() {
     link.close();
-    player.clear();
-    player.session.release();
+    player.close();
     guidance.stop();
     worker.shutdownNow();
     super.onDestroy();
@@ -277,7 +276,22 @@ public class Dash extends Activity implements LocationListener {
 
   public void onStatusChanged(String s, int i, Bundle b) {}
 
+  // Some API 30 emulator GPS fixes put Unix time in the elapsed-time field.
+  // Translate only current epoch values. Never re-stamp old samples as new.
+  static long gpsElapsed(long stamp, long uptime, long wall) {
+    if (stamp <= uptime || stamp < 1000000000000L) return stamp;
+    long age = wall - stamp;
+    return age >= 0 && age <= 3500 && age <= uptime ? uptime - age : -1;
+  }
+
   public void onLocationChanged(Location l) {
+    long raw = l.getElapsedRealtimeNanos()/1000000;
+    if (raw > time() && "gps".equals(l.getProvider())) {
+      long elapsed = gpsElapsed(raw, time(), System.currentTimeMillis());
+      if (elapsed < 0 || elapsed > time()) { fixNote="GPS time invalid"; return; }
+      l = new Location(l);
+      l.setElapsedRealtimeNanos(elapsed*1000000);
+    }
     if(!l.hasAccuracy() || !(l.getAccuracy()>0))return;
     if(newer(l)){ preview=l;atlas.invalidate(); }
     if(!fine()||l.getAccuracy()>25 || ("network".equals(l.getProvider())&&!l.hasSpeed())){
@@ -603,7 +617,7 @@ public class Dash extends Activity implements LocationListener {
         if(!parked())return;
         if(player.songs.isEmpty()){pick("audio");return;}
         String[] labels=new String[player.songs.size()];
-        for(int j=0;j<labels.length;j++)labels[j]=Player.label(player.songs.get(j));
+        for(int j=0;j<labels.length;j++)labels[j]=player.label(player.songs.get(j));
         select("Play track",labels,i->{player.index=i;player.next(0);});
       });
       TextView level = txt("Track volume  " + player.level + "%", 15);
@@ -940,8 +954,7 @@ public class Dash extends Activity implements LocationListener {
         i -> {
           saveTrip();
           link.close();
-          player.clear();
-          player.songs.clear();
+          player.setQueue(Collections.emptyList(),null);
           player.title = "Choose audio";
           db.edit().putInt("id", i).putInt("count", Math.max(i + 1, n)).apply();
           atlas.target = null;
@@ -1107,15 +1120,14 @@ public class Dash extends Activity implements LocationListener {
           if (i==0) pick("sharedAudio");
           if (i==1) {
             if (saved.isEmpty()) { say("Select local tracks first"); return; }
-            player.clear(); player.songs.clear(); player.songs.addAll(saved);
-            player.index=0; player.next(0); page(2);
+            player.setQueue(saved,null); player.next(0); page(2);
           }
           if (i==2) {
             AutoMusic.save(this,Collections.emptyList());
             say("Shared playlist removed");
           }
           if (i==3) info("Phone-side media",
-              "Install on the phone and select local audio here. Android Auto on the phone handles projection to a compatible car over USB or wireless. A host may restrict sideloaded apps. All local profiles can use this playlist.");
+              "Install on the phone and select local audio here. Android Auto on the phone handles projection to a compatible car over USB or wireless. Check Customize launcher in Android Auto settings. Google may hide sideloaded media apps. All local profiles can use this playlist.");
         });
   }
 
@@ -1315,10 +1327,7 @@ public class Dash extends Activity implements LocationListener {
         say(count==0 ? "Provider did not grant persistent access" : count+" of "+chosen.size()+" tracks saved");
         return;
       }
-      player.clear();
-      player.songs.clear();
-      player.songs.addAll(chosen);
-      player.index = 0;
+      player.setQueue(chosen,null);
       player.next(0);
       page(2);
     } else if (u != null && "content".equals(u.getScheme())) {

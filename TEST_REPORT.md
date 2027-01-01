@@ -1,8 +1,16 @@
+# Mobile verification · 0.4 · 1 January 2027
+
+See docs/test-results/v0.4 for local builds and test logs. The Android emulator workflow stores UI screenshots, hierarchy dumps, launch timing and media instrumentation results as artifacts. The API 30 emulator starts with location disabled and permissions granted. Simulated location, framework playback and app navigation do not establish real satellite reception, a Bluetooth link or Android Auto projection.
+
+The expanded graph has 52,083 segments and 3,138 named streets. 17 of 20 sampled destinations were reachable, with the same results for both formats. The route tests cover a connected Canal Bank Road example and an isolated component. Real roads and restrictions remain unverified.
+
+## Historical results
+
 # Diagnostic verification · 0.3 · 31 December 2026
 
 ## Reproducible software tests
 
-Run scripts/build test from the root. The tests use Java assertions with synthetic inputs, separate from APK sources. They read the actual packaged region and all three external body presets. No recorded driving trace or hardware is represented. The original files directly under docs/test-results refer to 0.1. See the v0.3 subdirectory for current logs.
+Run scripts/build test from the root. The tests use Java assertions with synthetic inputs, separate from APK sources. They read the actual packaged region and all three external body presets. No recorded driving trace or hardware is represented. The original files directly under docs/test-results refer to 0.1. See the v0.3 subdirectory for historical logs.
 
 | Area | Outcome | Scope |
 |---|---|---|

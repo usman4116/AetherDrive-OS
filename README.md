@@ -1,20 +1,20 @@
-# AetherDrive OS · 0.3.0 diagnostic alpha
+# AetherDrive Mobile · 0.4.0 diagnostic alpha
 AetherSync Technology · native Android · API 26+ target devices
 
 This is an experimental, local infotainment application. It is intended for bench evaluation. Do not rely on the display for safe driving, route legality, parking decisions or vehicle control. It does not replace Android. Review KNOWN_LIMITATIONS.md before installing.
 
 ## First session
 
-1. Use the signed debug APK on a spare landscape device. Leave the existing home app as default. See BUILD_INSTRUCTIONS.md.
-2. Grant precise location for GPS. Enter a driver and vehicle, choose the closest generic body type and a palette, then confirm you are parked. If you dismiss setup, tap Home.
-3. With reliable zero speed, allow 10 seconds for an estimated stationary state. Garage offers driver selection, body dimensions, paint, wheel presets and journal entries. An estimated stop during a trip stays locked.
-4. Map opens the offline view. A small Lahore region is bundled. Use the header to find a named street. Guidance requires a GPS fix near the graph. See OFFLINE_MAPS.md.
-5. Music opens the local document picker for one or more tracks. External apps launch through Apps. Read CONNECTIVITY.md before attempting Bluetooth or projection.
+1. Use the signed debug APK in portrait or landscape on a spare device. Leave the existing home app as default. See BUILD_INSTRUCTIONS.md.
+2. Grant precise location for GPS. Enter a driver and vehicle, choose the closest generic body type and a palette, then confirm you are parked. If you dismiss setup, open Garage → Driver & vehicle. This build installs separately as os.aether.mobile. Older local records stay in the previous app.
+3. Tap AETHER to switch dashboard styles. GPS and OBD are optional for browsing before a trip. GPS shows permissions, signal details and retry controls. OBD has its own pairing guide. Garage offers driver selection, body dimensions, paint, wheel presets and journal entries. An estimated stop during a trip stays locked.
+4. Map opens the offline view. A simplified Lahore road network is bundled. Use the header to find a named street. Guidance requires a GPS fix near the graph. See OFFLINE_MAPS.md.
+5. Music → Open audio playlist opens the local document picker for one or more tracks. External apps launch through Apps. Read CONNECTIVITY.md before attempting Bluetooth or projection.
 
 ## Using Android Auto
 
-* **On a phone**, choose Auto → Phone music library while safely parked and select local tracks. A compatible system Android Auto host can browse this playlist over the connection the car provides. The dashboard itself is local to this APK. Google may limit discovery of sideloaded apps.
-* **On a head unit**, choose Auto → Connection checklist. If your manufacturer provides a licensed receiver, choose its system app with the factory shortcut picker. The manufacturer handles wired and wireless projection. CarPlay also supports a factory shortcut where available.
+* **On a phone**, choose Auto → Choose music for Android Auto while safely parked and select local tracks. A compatible system Android Auto host can browse this playlist over the connection the car provides. The dashboard itself is local to this APK. Google may limit discovery of sideloaded apps.
+* **On a head unit**, choose Auto → Check hardware. If your manufacturer provides a licensed receiver, choose its system app with the factory shortcut picker. The manufacturer handles wired and wireless projection.
 * **Experimental receiver** requires a provisioned identity and a trusted phone CA. It has no end-to-end hardware qualification. Read [connection setup](CONNECTIVITY.md) before testing.
 
 ## Additional features

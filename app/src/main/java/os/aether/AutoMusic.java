@@ -70,10 +70,7 @@ public final class AutoMusic extends MediaBrowserService
   }
 
   void reload() {
-    player.clear();
-    player.index = 0;
-    player.songs.clear();
-    player.songs.addAll(read(this));
+    player.setQueue(read(this), () -> notifyChildrenChanged(ROOT));
     player.session.setMetadata(null);
     player.state(PlaybackState.STATE_STOPPED);
   }
@@ -103,7 +100,7 @@ public final class AutoMusic extends MediaBrowserService
       for (int i = 0; i < player.songs.size(); i++) {
         MediaDescription desc = new MediaDescription.Builder()
             .setMediaId(Player.id(player.songs.get(i)))
-            .setTitle(Player.label(player.songs.get(i))).build();
+            .setTitle(player.label(player.songs.get(i))).build();
         items.add(new MediaItem(desc, MediaItem.FLAG_PLAYABLE));
       }
     }
@@ -116,8 +113,7 @@ public final class AutoMusic extends MediaBrowserService
 
   public void onDestroy() {
     prefs.unregisterOnSharedPreferenceChangeListener(this);
-    player.clear();
-    player.session.release();
+    player.close();
     super.onDestroy();
   }
 }

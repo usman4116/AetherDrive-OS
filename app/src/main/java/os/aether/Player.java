@@ -70,7 +70,65 @@ class Player {
         });
   }
 
-  static String label(Uri uri) {
+  private final Map<Uri,String> names = new HashMap<>();
+  private final java.util.concurrent.ExecutorService lookup =
+      java.util.concurrent.Executors.newSingleThreadExecutor();
+  private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+  private volatile int generation;
+
+  void close() {
+    generation++;
+    lookup.shutdownNow();
+    clear();
+    session.release();
+  }
+
+  void setQueue(List<Uri> items, Runnable updated) {
+    clear();
+    int current = ++generation;
+    names.clear();
+    songs.clear();
+    songs.addAll(items);
+    index = 0;
+    List<Uri> snapshot = new ArrayList<>(songs);
+    // A document provider can block. Keep playback and the UI independent of its metadata.
+    lookup.execute(() -> {
+      Map<Uri,String> batch = new HashMap<>();
+      for (int i=0; i<snapshot.size(); i++) {
+        if (generation != current) return;
+        Uri uri = snapshot.get(i);
+        try (android.database.Cursor cursor = d.getContentResolver().query(uri,
+            new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+          if (cursor != null && cursor.moveToFirst()) {
+            String value = cursor.getString(0);
+            if (value != null && !value.trim().isEmpty())
+              batch.put(uri, value.substring(0, Math.min(value.length(), 180)));
+          }
+        } catch (RuntimeException ignored) {}
+        if (i == 0 || i % 20 == 0 || i == snapshot.size()-1) {
+          Map<Uri,String> result = new HashMap<>(batch);
+          batch.clear();
+          if (!result.isEmpty()) main.post(() -> {
+            if (generation != current) return;
+            names.putAll(result);
+            if (mp != null && index < songs.size() && result.containsKey(songs.get(index))) {
+              Uri playing = songs.get(index);
+              title = label(playing);
+              MediaMetadata.Builder meta = new MediaMetadata.Builder()
+                  .putString(MediaMetadata.METADATA_KEY_MEDIA_ID,id(playing))
+                  .putString(MediaMetadata.METADATA_KEY_TITLE,title);
+              if (ready) meta.putLong(MediaMetadata.METADATA_KEY_DURATION,mp.getDuration());
+              session.setMetadata(meta.build());
+            }
+            if (updated != null) updated.run();
+          });
+        }
+      }
+    });
+  }
+
+  String label(Uri uri) {
+    if (names.containsKey(uri)) return names.get(uri);
     String name = uri.getLastPathSegment();
     if (name == null || name.isEmpty()) return "Audio";
     return name.substring(name.lastIndexOf('/') + 1);

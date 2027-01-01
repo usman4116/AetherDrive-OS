@@ -53,8 +53,11 @@ public final class PlaybackTest extends Instrumentation {
                 controller=new MediaController(c,browser.getSessionToken());
                 browser.subscribe(browser.getRoot(),new MediaBrowser.SubscriptionCallback(){
                   public void onChildrenLoaded(String root,List<MediaBrowser.MediaItem> items){
-                    if(items.size()==1 && items.get(0).isPlayable()) id=items.get(0).getMediaId();
-                    loaded.countDown();
+                    if(items.size()==1 && items.get(0).isPlayable() &&
+                        "aether-test-silence.wav".contentEquals(items.get(0).getDescription().getTitle())){
+                      id=items.get(0).getMediaId();
+                      loaded.countDown();
+                    }
                   }
                 });
               }
@@ -73,7 +76,7 @@ public final class PlaybackTest extends Instrumentation {
       expect(PlaybackState.STATE_PLAYING);
       controls.stop();
       expect(PlaybackState.STATE_STOPPED);
-      controls.playFromSearch("",null);
+      controls.playFromSearch("test-silence",null);
       expect(PlaybackState.STATE_PLAYING);
       controls.stop();
       expect(PlaybackState.STATE_STOPPED);

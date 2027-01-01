@@ -1,3 +1,9 @@
+# 0.4.0 Mobile diagnostic alpha
+
+- Added portrait and landscape navigation, eight gauge themes, location diagnostics, a standalone Bluetooth OBD page and phone shortcuts. Browsing before a trip works without a speed sensor.
+- Bundled a larger offline Lahore road map with pan, zoom and recenter. Added local music queue controls, Android Auto settings and connection guidance. Removed CarPlay from the interface.
+- Uses a separate app ID and debug certificate. This preserves the earlier installation and its data. No automatic migration.
+
 # 0.3.0 diagnostic alpha
 
 - Added phone media browsing, persistent opt-in audio selection, manufacturer shortcuts and a connection checklist.

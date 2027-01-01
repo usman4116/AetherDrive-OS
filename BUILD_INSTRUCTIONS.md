@@ -15,7 +15,7 @@ Alternatively, use Gradle 8.9 with the checked-in wrapper. The first run needs G
 Debug uses a conventional local debug key created in ~/.android. Its test password is public. Never ship that key. Debug output is build/assembleDebug/AetherDrive-debug.apk. Install on a spare Android device with developer options and USB debugging enabled, or copy the signed file via USB and open it in the device file manager.
 
     adb install -r build/assembleDebug/AetherDrive-debug.apk
-    adb shell am start -n os.aether/.Dash
+    adb shell am start -n os.aether.mobile/os.aether.Dash
 
 A different signing key cannot update an existing installation. Preserve local records before uninstalling. Avoid selecting Always as Home during testing. Use Android Settings → Apps → Default apps → Home to restore the original launcher.
 

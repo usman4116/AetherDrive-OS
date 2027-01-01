@@ -57,4 +57,12 @@ for i in range(4):
  adb('emu','geo','fix','74.294','31.451','0','10','0')
  time.sleep(.8)
 (base/'providers.txt').write_bytes(adb('shell','dumpsys','location'))
-(base/'location.png').write_bytes(adb('exec-out','screencap','-p'))
+# Keep supplying live samples while UI Automator waits for idle.
+import threading
+def send_fixes():
+ for _ in range(20):
+  adb('emu','geo','fix','74.294','31.451','0','10','0')
+  time.sleep(.8)
+threading.Thread(target=send_fixes,daemon=True).start()
+root=capture('location','GPS ±')
+print('PASS simulated GPS fix displayed',flush=True)

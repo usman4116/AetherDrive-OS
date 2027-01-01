@@ -220,6 +220,16 @@ public class DashboardTest {
   }
  }
 
+ @Test public void elapsedTimeCorrectionIsBounded(){
+  long epoch=1798823425000L;
+  assertEquals(6800,Dash.gpsElapsed(6800,7000,epoch));
+  assertEquals(6600,Dash.gpsElapsed(epoch-400,7000,epoch));
+  assertEquals(-1,Dash.gpsElapsed(epoch-3600,7000,epoch));
+  assertEquals(-1,Dash.gpsElapsed(epoch+1,7000,epoch));
+  assertEquals(-1,Dash.gpsElapsed(epoch-500,200,epoch));
+  assertFalse(new Motion().fresh(7000,Dash.gpsElapsed(7100,7000,epoch)));
+ }
+
  @Test public void preciseLocationUpdatesAndExpires(){
   try(ActivityController<Dash> c=Robolectric.buildActivity(Dash.class).create()){
    Dash d=c.get();org.robolectric.Shadows.shadowOf(d.getApplication()).grantPermissions(android.Manifest.permission.ACCESS_FINE_LOCATION,android.Manifest.permission.ACCESS_COARSE_LOCATION);
