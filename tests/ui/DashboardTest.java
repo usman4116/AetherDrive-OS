@@ -50,15 +50,14 @@ public class DashboardTest {
   try(ActivityController<Dash> c=Robolectric.buildActivity(Dash.class).create();
       java.io.InputStream in=java.nio.file.Files.newInputStream(java.nio.file.Paths.get("build/assets/region.bin"))){
    Dash d=c.get(); Atlas a=d.atlas; Roads r=a.roads=new Roads(in);
-   Roads.Node n=r.index.values().iterator().next();
+   Roads.Node n=r.nearest(31.451,74.294);
+   // The alphabetically first named road is isolated. Do not manufacture a connecting path.
+   assertNull(r.route(r.index.get("#mapathonpk24"),r.index.get("Canal Bank Road")));
    long t=d.time();assertTrue(d.m.location(t,t,n.x,n.y,4,4,.5,90));d.refresh();
    assertFalse(d.allowed());assertEquals(14.4,d.m.speed,.01);
-   for(String name:r.index.keySet()){
-    if(r.index.get(name)==n || r.route(n,r.index.get(name))==null)continue;
-    d.destination(name);
-    d.worker.submit(()->{}).get();
-    Shadows.shadowOf(Looper.getMainLooper()).idle();break;
-   }
+   d.destination("Canal Bank Road");
+   d.worker.submit(()->{}).get();
+   Shadows.shadowOf(Looper.getMainLooper()).idle();
    assertNotNull(a.path);assertFalse(a.path.isEmpty());
    a.layout(0,0,600,400);a.draw(new android.graphics.Canvas(android.graphics.Bitmap.createBitmap(600,400,android.graphics.Bitmap.Config.ARGB_8888)));
    org.robolectric.shadows.ShadowSystemClock.advanceBy(Duration.ofSeconds(5));

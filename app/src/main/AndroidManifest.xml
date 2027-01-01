@@ -23,7 +23,7 @@
   <intent-filter><action android:name="android.media.browse.MediaBrowserService"/></intent-filter>
  </service>
  <activity android:name="os.aether.Projection" android:exported="false" android:screenOrientation="sensorLandscape" android:configChanges="screenSize|keyboardHidden|orientation|uiMode|smallestScreenSize"/>
- <activity android:name="os.aether.Dash" android:screenOrientation="fullUser" android:windowSoftInputMode="adjustResize" android:exported="true" android:launchMode="singleTask">
+ <activity android:name="os.aether.Dash" android:configChanges="screenSize|keyboardHidden|orientation|smallestScreenSize" android:screenOrientation="fullUser" android:windowSoftInputMode="adjustResize" android:exported="true" android:launchMode="singleTask">
  <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
  <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
  </activity></application></manifest>

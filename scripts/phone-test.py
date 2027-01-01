@@ -31,6 +31,12 @@ for button,target in [('Music','Open audio playlist'),('OBD','OBD connection'),(
                       ('Settings','Theme'),('GPS','Location & GPS'),('Map','Center'),('Apps','Applications')]:
  tap(root,button)
  root=capture(button,target)
+ if button=='Music':
+  tap(root,'Open audio playlist')
+  picker=capture('picker','')
+  assert any('documentsui' in n.get('package','') for n in picker.iter()), 'No document picker'
+  adb('shell','input','keyevent','BACK')
+  root=capture('music-back','Open audio playlist')
  print('PASS location disabled',button,flush=True)
 adb('shell','input','keyevent','BACK')
 root=capture('map-back','Center')
