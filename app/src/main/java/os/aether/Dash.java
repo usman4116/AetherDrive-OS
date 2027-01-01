@@ -61,7 +61,15 @@ public class Dash extends Activity implements LocationListener {
   boolean light, running, setup, registered;
   AlertDialog modal;
   long lastSave, lastRender;
-  boolean hadGps;
+  boolean hadGps, portrait;
+  Location preview;
+  String fixNote="";
+  long lastListen;
+  TextView adapterStatus, gpsText, playButton, elapsed;
+  SeekBar progress;
+  boolean scrubbing;
+  final ArrayList<TextView> buttons=new ArrayList<>();
+  int[] destinations={0,1,2,5,6,7,3,8,4};
   String fileAction = "";
 
   int dp(float a) {
@@ -115,7 +123,13 @@ public class Dash extends Activity implements LocationListener {
   }
 
   void row(LinearLayout b, String s, Runnable fn) {
-    add(b, btn(s, fn), -1, dp(50), 0);
+    TextView v=btn(s,fn);
+    v.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
+    v.setPadding(dp(18),dp(10),dp(14),dp(10));
+    v.setSingleLine(false);v.setMaxLines(3);
+    v.setBackground(tile(light?0xfff9fbff:Color.rgb(Color.red(panel)+9,Color.green(panel)+9,Color.blue(panel)+10),12));
+    add(b,v,-1,-2,0);
+    ((LinearLayout.LayoutParams)v.getLayoutParams()).setMargins(dp(12),dp(3),dp(12),dp(3));
   }
 
   void onProfile() {
@@ -151,13 +165,14 @@ public class Dash extends Activity implements LocationListener {
           if (!isDestroyed()) load(null);
         },
         350);
-    if (!fine())
+    if (!fine() && !db.getBoolean("asked",false)) {
+      db.edit().putBoolean("asked",true).apply();
       requestPermissions(
           new String[] {
             "android.permission.ACCESS_COARSE_LOCATION", "android.permission.ACCESS_FINE_LOCATION"
           },
           7);
-    else if (setup) welcome();
+    } else if (setup) welcome();
   }
 
   boolean fine() {
@@ -167,19 +182,54 @@ public class Dash extends Activity implements LocationListener {
   public void onRequestPermissionsResult(int code, String[] names, int[] results) {
     super.onRequestPermissionsResult(code, names, results);
     if (code == 7) {
-      listen();
-      if (setup) welcome();
+      unlisten();listen();
+      if (setup && page==0) welcome();
     }
-    if (code == 9 && results.length > 0 && results[0] == 0) obd();
+    if(code==9){
+      if(results.length>0 && results[0]==0)obd();
+      else say("Allow Nearby devices in Android app settings to list paired adapters.");
+    }
   }
 
+  boolean coarse() {return checkSelfPermission("android.permission.ACCESS_COARSE_LOCATION")==0;}
+  boolean enabled(String source) {
+    try { return gps!=null && gps.isProviderEnabled(source); } catch(RuntimeException e){return false;}
+  }
+  void unlisten(){
+    if(gps!=null && registered)try {gps.removeUpdates(this);} catch(RuntimeException ignored){}
+    registered=false;
+  }
   void listen() {
-    if (!registered && fine() && gps != null)
-      try {
-        gps.requestLocationUpdates("gps", 900, 0, this);
-        registered = true;
-      } catch (Exception ignored) {
-      }
+    if(registered || gps==null || (!fine()&&!coarse()))return;
+    lastListen=time();
+    for(String source:new String[]{"gps","fused","network","passive"}){
+      if(source.equals("gps")&&!fine())continue;
+      try{
+        if(!gps.getAllProviders().contains(source))continue;
+        gps.requestLocationUpdates(source,1000,0,this);
+        registered=true;
+        Location recent=gps.getLastKnownLocation(source);
+        if(recent!=null && recent.hasAccuracy() && newer(recent))preview=recent;
+      }catch(RuntimeException ignored){}
+    }
+  }
+  boolean newer(Location loc){
+    long age=time()-loc.getElapsedRealtimeNanos()/1000000;
+    return age>=0 && age<=120000 && (preview==null || preview.getElapsedRealtimeNanos()<loc.getElapsedRealtimeNanos());
+  }
+  String gpsSummary(){
+    if(m.fresh(time(),m.fix))return "GPS ±"+Math.round(m.acc)+" m";
+    if(!coarse()&&!fine())return "Location permission off";
+    if(!enabled("gps")&&!enabled("network")&&!enabled("fused"))return "Location off";
+    if(!fine())return "Approximate only";
+    if(preview!=null && time()-preview.getElapsedRealtimeNanos()/1000000<=120000)
+      return "Recent ±"+Math.round(preview.getAccuracy())+" m";
+    return fixNote.isEmpty()?"Acquiring GPS":fixNote;
+  }
+  void retryGps(){
+    unlisten();fixNote="";
+    if(!fine())requestPermissions(new String[]{"android.permission.ACCESS_COARSE_LOCATION","android.permission.ACCESS_FINE_LOCATION"},7);
+    else {listen();say("Location restarted · take the phone outside for a precise fix");}
   }
 
   protected void onResume() {
@@ -199,10 +249,7 @@ public class Dash extends Activity implements LocationListener {
     h.removeCallbacks(tick);
     car.onPause();
     saveTrip();
-    if (registered) {
-      gps.removeUpdates(this);
-      registered = false;
-    }
+    unlisten();
     super.onPause();
   }
 
@@ -219,9 +266,10 @@ public class Dash extends Activity implements LocationListener {
     p.edit().putBoolean("trip", m.active).putFloat("meters", (float) m.meters).apply();
   }
 
-  public void onProviderEnabled(String provider) {}
+  public void onProviderEnabled(String provider) {fixNote="";}
 
   public void onProviderDisabled(String provider) {
+    if (!provider.equals("gps") && enabled("gps")) return;
     m.fix = -1;
     m.gps = -1;
     refresh();
@@ -230,7 +278,12 @@ public class Dash extends Activity implements LocationListener {
   public void onStatusChanged(String s, int i, Bundle b) {}
 
   public void onLocationChanged(Location l) {
-    if (!l.hasAccuracy()) return;
+    if(!l.hasAccuracy() || !(l.getAccuracy()>0))return;
+    if(newer(l)){ preview=l;atlas.invalidate(); }
+    if(!fine()||l.getAccuracy()>25 || ("network".equals(l.getProvider())&&!l.hasSpeed())){
+      fixNote="Weak location";return;
+    }
+    if(!"gps".equals(l.getProvider()) && m.fresh(time(),m.fix) && l.getAccuracy()>m.acc)return;
     double course =
         l.hasBearing() && l.hasBearingAccuracy() && l.getBearingAccuracyDegrees() < 18
             ? l.getBearing()
@@ -246,17 +299,34 @@ public class Dash extends Activity implements LocationListener {
         course)) refresh();
   }
 
-  boolean allowed() {
+  boolean measuredParked() {
     return m.state == Motion.State.ESTIMATED_PARKED
         && m.fresh(time(), m.last)
         && m.speed == 0
         && (m.source.equals("OBD") ? m.fresh(time(), m.vehicle) : m.fresh(time(), m.fix));
   }
 
+  // Browsing is possible before the first trip, even on a Wi-Fi-only tablet.
+  // Unknown location never becomes a measured parked or zero-speed reading.
+  boolean allowed() {return !m.active && m.speed<=0 && !(m.fresh(time(),m.vehicle) && m.obd>0)
+      && !(m.fresh(time(),m.fix) && m.gps>0);}
   boolean parked() {
-    if (allowed()) return true;
-    say("Requires a stable parked estimate and fresh speed");
+    if(allowed())return true;
+    if(m.active && m.speed<=0 && !movingRecently())endTripDialog();
+    else say("Driving lock · keep controls closed while moving");
     return false;
+  }
+  long lastMotion=-1;
+  AlertDialog endDialog;
+  boolean movingRecently(){return lastMotion>=0 && time()-lastMotion<15000;}
+  void endTripDialog(){
+    if(endDialog!=null && endDialog.isShowing())return;
+    endDialog=dialog("Trip still active").setMessage("Only end this trip once safely parked. A signal loss or traffic stop does not confirm parking.")
+      .setPositiveButton("Parked · end trip",(a,i)->{
+        if(m.speed>0||movingRecently())return;
+        record("Trip ended manually · "+Math.round(m.meters)+" m");
+        m.lastTrip=m.meters;m.meters=0;m.active=false;m.still=-1;saveTrip();refresh();
+      }).show();
   }
 
   void record(String text) {
@@ -304,6 +374,10 @@ public class Dash extends Activity implements LocationListener {
     }
     boolean was = m.active;
     m.tick(now);
+    if(m.speed>0){lastMotion=now;if(endDialog!=null)endDialog.dismiss();}
+    if(running && now-lastListen>20000 && !m.fresh(now,m.fix) && (fine()||coarse())){
+      unlisten();listen();
+    }
     if (was && !m.active) record("Trip · " + Math.round(m.lastTrip) + " m");
     if (was != m.active || now - lastSave > 5000) {
       saveTrip();
@@ -314,29 +388,18 @@ public class Dash extends Activity implements LocationListener {
       if (page > 2) page(0);
     }
     boolean gpsOk = m.fresh(now, m.fix);
-    String signal =
-        gpsOk
-            ? "GPS ±" + Math.round(m.acc) + " m"
-            : !fine() ? "GPS permission off" : "Waiting for GPS";
-    updateLabel(status,
-        new SimpleDateFormat("EEE d MMM   HH:mm", Locale.US).format(new Date())
-            + "     /     "
-            + signal
-            + "     /     "
-            + link.display(now) + (hot ? " · Thermal limit" : "")
-            + (due() && allowed() ? " · Service due" : ""));
+    String signal=gpsSummary();
+    String clock=new SimpleDateFormat("HH:mm",Locale.US).format(new Date());
+    updateLabel(status,clock+"   ·   "+signal+(hot?"   ·   Lite":"")+(due()&&allowed()?"   ·   Service due":""));
+    if(adapterStatus!=null)updateLabel(adapterStatus,link.connected?link.display(now):link.status.equals("OBD offline")?"No adapter selected · optional":link.status);
+    if(gpsText!=null)updateLabel(gpsText,signal+"  ·  "+(fine()?"Precise permission":"Precise access needed"));
     boolean miles = p.getBoolean("mph", false);
     updateLabel(speed, m.speed < 0 ? "—" : String.valueOf(Math.round(m.speed * (miles ? .621371 : 1))));
-    updateLabel(label,
-        (miles ? "mph" : "km/h")
-            + "   ·   "
-            + m.source
-            + "   /   "
-            + (m.state == Motion.State.MOVING_DIRECTION_UNKNOWN
-                ? "Moving · direction unknown"
-                : m.state.toString().replace('_', ' ').toLowerCase(Locale.ROOT)));
+    updateLabel(label,m.speed<0 ? (m.active?"Trip active · signal lost":"Speed unavailable")
+        :m.source+"   ·   "+(m.state==Motion.State.MOVING_DIRECTION_UNKNOWN?"Moving":m.state.toString().replace('_',' ').toLowerCase(Locale.ROOT)));
     updateLabel(vehicle,p.getString("car", "Choose vehicle") + "   ·   "
         + (car.mesh==null ? "Generic "+car.shape.name : "Imported GLB"));
+    if(!allowed() && atlas.browsing)atlas.center();
     car.unlocked = allowed();
     float v = (float) Math.max(0, m.speed) * (m.state == Motion.State.ESTIMATED_REVERSING ? -1 : 1);
     if (car.velocity != v) {
@@ -356,24 +419,32 @@ public class Dash extends Activity implements LocationListener {
                 + (atlas.roads == null ? (readingMap ? "LOADING" : "NO REGION") : "SEARCH STREETS")
             : atlas.cue);
     long minutes=atlas.path==null ? 0 : Atlas.minutes(atlas.remaining,m.speed);
-    updateLabel(details,
-        String.format(
-            Locale.US,
-            "Trip   %.2f %s     ·     %s",
-            m.meters / (miles ? 1609.344 : 1000),
-            miles ? "mi" : "km",
-            minutes>0 ? "~"+minutes+" min at current speed" :
-              gpsOk ? String.format(Locale.US, "%.5f, %.5f", m.lat, m.lon) : "No position"));
-    if (page == 2 && track != null)
-      updateLabel(track,
-          player.title
-              + (player.ready
-                  ? "   ·   "
-                      + player.mp.getCurrentPosition() / 1000
-                      + " / "
-                      + player.mp.getDuration() / 1000
-                      + " s"
-                  : ""));
+    updateLabel(details,minutes>0 ? "~"+minutes+" min at current speed" :
+        gpsOk ? String.format(Locale.US,"%.5f, %.5f   ·   %.1f %s",m.lat,m.lon,m.meters/(miles?1609.344:1000),miles?"mi":"km")
+        :atlas.roads==null?"Offline map":atlas.previewing()?"Approximate position · no live speed":atlas.target!=null?"Street preview · waiting for precise location":atlas.region+"  ·  Browse offline");
+    if(page==2 && track!=null){
+      updateLabel(track,player.title);
+      int at=player.ready?player.mp.getCurrentPosition():0,total=player.ready?Math.max(0,player.mp.getDuration()):0;
+      if(!scrubbing){progress.setMax(Math.max(1,total));progress.setProgress(at);}
+      updateLabel(elapsed,stamp(at)+"   /   "+stamp(total));
+      updateLabel(playButton,player.ready&&player.mp.isPlaying()?"Pause":"Play");
+    }
+  }
+
+  String stamp(int ms){return String.format(Locale.US,"%d:%02d",ms/60000,(ms/1000)%60);}
+  GradientDrawable tile(int color,int radius){
+    GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(dp(radius));return g;
+  }
+
+  public void onConfigurationChanged(android.content.res.Configuration config){
+    super.onConfigurationChanged(config);
+    int current=page;render();if(current<=2||allowed())page(current);
+  }
+
+  void themes(){
+    select("Dashboard style",themes,i->{
+      p.edit().putBoolean("night",false).putInt("theme",i).apply();render();
+    });
   }
 
   int appliedTheme = -1;
@@ -402,85 +473,44 @@ public class Dash extends Activity implements LocationListener {
     root.removeAllViews();
     root.setBackgroundColor(bg);
     top = box(false);
-    TextView logo = txt("A E T H E R   /   DRIVE", 13);
-    logo.setTextColor(accent);
-    add(top, logo, -2, -1, 0);
-    add(top, status = txt("", 12), 0, -1, 1);
-    add(
-        top,
-        btn(
-            "GPS",
-            () -> {
-              if (!fine())
-                requestPermissions(
-                    new String[] {
-                      "android.permission.ACCESS_COARSE_LOCATION",
-                      "android.permission.ACCESS_FINE_LOCATION"
-                    },
-                    7);
-              else if (m.speed <= 0 && !m.active)
-                launch(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS));
-            }),
-        -2,
-        -1,
-        0);
-    add(root, top, -1, dp(48), 0);
-    LinearLayout center = box(false);
-    add(root, center, -1, 0, 1);
-    left = box(true);
-    right = box(true);
-    right.setBackgroundColor(panel);
-    add(center, left, 0, -1, 43);
-    add(center, right, 0, -1, 57);
-    add(left, name = txt("Welcome, " + p.getString("name", "driver"), 18), -1, dp(28), 0);
-    add(
-        left,
-        vehicle =
-            txt(p.getString("car", "Choose vehicle") + "   ·   Generic " + car.shape.name, 13),
-        -1,
-        dp(23),
-        0);
-    add(left, speed = txt("—", 49), -1, dp(57), 0);
-    add(left, label = txt("", 13), -1, dp(22), 0);
-    label.setTextColor(accent);
-    add(left, car, -1, 0, 1);
-    dock = box(false);
-    add(root, dock, -1, dp(56), 0);
-    key(
-        dock,
-        "Home",
-        () -> {
-          page(0);
-          if (setup && !m.active && m.speed <= 0) welcome();
-        });
-    key(dock, "Map", () -> page(1));
-    key(dock, "Auto", () -> receiver(false));
-    key(dock, "CarPlay", () -> receiver(true));
-    key(dock, "Music", () -> page(2));
-    key(
-        dock,
-        "Phone",
-        () -> {
-          if (parked()) launch(new Intent(Intent.ACTION_DIAL));
-        });
-    key(
-        dock,
-        "Garage",
-        () -> {
-          if (parked()) page(3);
-        });
-    key(
-        dock,
-        "Apps",
-        () -> {
-          if (parked()) apps();
-        });
-    key(
-        dock,
-        "Settings",
-        () -> {
-          if (parked()) page(4);
-        });
+    portrait=getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_PORTRAIT;
+    TextView logo=btn("AETHER",()->{if(parked())themes();});
+    logo.setLetterSpacing(.14f);logo.setTextSize(13);
+    add(top,logo,-2,-1,0);
+    add(top,status=txt("",12),0,-1,1);
+    add(top,btn("GPS",()->{if(parked())page(9);}),-2,-1,0);
+    add(root,top,-1,dp(48),0);
+    LinearLayout center=box(portrait);
+    add(root,center,-1,0,1);
+    left=box(true);right=box(true);
+    right.setBackground(tile(panel,18));right.setClipToOutline(true);
+    add(center,left,portrait?-1:0,portrait?0:-1,portrait?42:41);
+    add(center,right,portrait?-1:0,portrait?0:-1,portrait?58:59);
+    ((LinearLayout.LayoutParams)right.getLayoutParams()).setMargins(dp(6),0,dp(6),dp(3));
+    add(left,name=txt("Welcome, "+p.getString("name","driver"),16),-1,dp(25),0);
+    name.setTypeface(Typeface.DEFAULT_BOLD);
+    add(left,vehicle=txt("",12),-1,dp(21),0);
+    LinearLayout cockpit=box(!portrait);
+    add(left,cockpit,-1,0,1);
+    speed=new Dial(this);
+    add(cockpit,speed,portrait?0:-1,portrait?-1:0,portrait?46:52);
+    add(cockpit,car,portrait?0:-1,portrait?-1:0,portrait?54:48);
+    add(left,label=txt("",12),-1,dp(25),0);label.setTextColor(accent);
+    dock=box(false);buttons.clear();
+    LinearLayout second=portrait?box(false):dock;
+    String[] items={"Home","Map","Music","Auto","OBD","Phone","Garage","Apps","Settings"};
+    for(int i=0;i<items.length;i++){
+      int dest=destinations[i];
+      TextView item=btn(items[i],()->{
+        if(dest>2&&!parked())return;
+        if(dest==8)apps();else page(dest);
+      });
+      item.setTextSize(portrait?12:13);item.setPadding(0,0,0,0);item.setMinWidth(0);
+      buttons.add(item);
+      add(i<5?dock:second,item,0,-1,1);
+    }
+    add(root,dock,-1,dp(49),0);
+    if(portrait)add(root,second,-1,dp(48),0);
     guide =
         btn(
             "",
@@ -495,12 +525,22 @@ public class Dash extends Activity implements LocationListener {
 
   void page(int n) {
     page = n;
-    left.setVisibility(n == 1 ? 8 : 0);
+    left.setVisibility(n==0?View.VISIBLE:View.GONE);
+    for(int i=0;i<buttons.size();i++){
+      TextView item=buttons.get(i);
+      boolean current=n==destinations[i];
+      item.setSelected(current);
+      item.setTextColor(current?bg:ink);
+      item.setBackground(current?tile(accent,14):null);
+    }
+    adapterStatus=gpsText=null;
+    scrubbing=false;
     right.removeAllViews();
     if (n < 2) {
       LinearLayout header = box(false);
       add(right, header, -1, dp(48), 0);
       add(header, guide, 0, -1, 1);
+      if(n==1)add(header,btn("Center",atlas::center),-2,-1,0);
       add(
           header,
           btn(
@@ -531,23 +571,41 @@ public class Dash extends Activity implements LocationListener {
     LinearLayout b = box(true);
     scroll.addView(b);
     add(right, scroll, -1, -1, 0);
+    if(n==5){autoPage(b);return;}
+    if(n==6){obdPage(b);return;}
+    if(n==7){phonePage(b);return;}
+    if(n==9){gpsPage(b);return;}
     if (n == 2) {
-      add(b, track = txt(player.title, 16), -1, dp(58), 0);
-      LinearLayout controls = box(false);
-      add(b, controls, -1, dp(56), 0);
-      key(controls, "Previous", () -> player.next(-1));
-      key(
-          controls,
-          "Play / pause",
-          () -> {
-            if (player.ready && player.mp.isPlaying()) player.pause();
-            else player.play();
-          });
-      key(controls, "Next", () -> player.next(1));
-      LinearLayout seek = box(false);
-      add(b, seek, -1, dp(56), 0);
-      key(seek, "−15 s", () -> player.skip(-15000));
-      key(seek, "+15 s", () -> player.skip(15000));
+      add(b,track=txt(player.title,18),-1,dp(46),0);
+      row(b,"Open audio playlist",()->{if(parked())pick("audio");});
+      LinearLayout controls=box(false);
+      add(b,controls,-1,dp(54),0);
+      key(controls,"Previous",()->player.next(-1));
+      key(controls,"−15 s",()->player.skip(-15000));
+      playButton=btn("Play",()->{
+        if(player.songs.isEmpty()){if(parked())pick("audio");}
+        else if(player.ready&&player.mp.isPlaying())player.pause();
+        else if(player.ready)player.play();else player.next(0);
+      });
+      playButton.setBackground(tile(accent,18));playButton.setTextColor(bg);
+      add(controls,playButton,0,dp(48),1);
+      key(controls,"+15 s",()->player.skip(15000));
+      key(controls,"Next",()->player.next(1));
+      progress=new SeekBar(this);
+      progress.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+        public void onProgressChanged(SeekBar s,int value,boolean user){}
+        public void onStartTrackingTouch(SeekBar s){scrubbing=true;}
+        public void onStopTrackingTouch(SeekBar s){scrubbing=false;if(player.ready)player.skip(s.getProgress()-player.mp.getCurrentPosition());}
+      });
+      add(b,progress,-1,dp(42),0);
+      add(b,elapsed=txt("0:00",12),-1,dp(22),0);
+      row(b,"Queue  ·  "+player.songs.size()+" tracks",()->{
+        if(!parked())return;
+        if(player.songs.isEmpty()){pick("audio");return;}
+        String[] labels=new String[player.songs.size()];
+        for(int j=0;j<labels.length;j++)labels[j]=Player.label(player.songs.get(j));
+        select("Play track",labels,i->{player.index=i;player.next(0);});
+      });
       TextView level = txt("Track volume  " + player.level + "%", 15);
       add(b, level, -1, dp(36), 0);
       SeekBar volume = new SeekBar(this);
@@ -561,12 +619,6 @@ public class Dash extends Activity implements LocationListener {
         public void onStopTrackingTouch(SeekBar slider) {}
       });
       add(b, volume, -1, dp(54), 0);
-      row(
-          b,
-          "Open audio playlist",
-          () -> {
-            if (parked()) pick("audio");
-          });
       row(b, "Android Auto · shared phone playlist", this::mediaLibrary);
       row(
           b,
@@ -642,6 +694,8 @@ public class Dash extends Activity implements LocationListener {
           () -> info("Local history", p.getString("log", "No records yet")));
       return;
     }
+    row(b,"Location & GPS",()->page(9));
+    row(b,"OBD connection",()->page(6));
     row(b, "AMOLED 19:00–06:00   /   " + (p.getBoolean("night", false) ? "On" : "Off"),
         () -> {
           if (!parked()) return;
@@ -651,7 +705,7 @@ public class Dash extends Activity implements LocationListener {
     row(
         b,
         "Theme   /   " + themes[p.getInt("theme", 1)],
-        () -> select("Theme", themes, i -> number("theme", i)));
+        this::themes);
     row(b, "Custom accent", () -> colors("accent"));
     row(
         b,
@@ -734,7 +788,7 @@ public class Dash extends Activity implements LocationListener {
         "About",
         () ->
             info(
-                "AetherDrive 0.3 · AetherSync Technology",
+                "AetherDrive Mobile 0.4 · AetherSync Technology",
                 "AGPL v3 · Includes Uniplay and Open Headunit. Export source from Auto.\n"
                     + "© OpenStreetMap contributors · ODbL\n"
                     + "openstreetmap.org/copyright\n"
@@ -897,12 +951,13 @@ public class Dash extends Activity implements LocationListener {
           readBody(null);
           guidance.start();
           render();
-          if (setup) welcome();
+          if (setup && page==0) welcome();
         });
   }
 
   void search() {
     if (atlas.roads == null) {
+      if(readingMap){say("Opening streets…");return;}
       pick("map");
       return;
     }
@@ -948,6 +1003,7 @@ public class Dash extends Activity implements LocationListener {
       return;
     }
     guidance.reset();
+    atlas.center();
     atlas.origin = null;
     atlas.target = atlas.roads.index.get(s);
     p.edit().putString("dest", s).apply();
@@ -963,31 +1019,69 @@ public class Dash extends Activity implements LocationListener {
     }
   }
 
-  void receiver(boolean apple) {
-    if (!parked()) return;
-    if (apple) {
-      select("CarPlay · licensed equipment required", new String[]{
-          "Open manufacturer receiver", "Choose or remove factory shortcut", "Requirements"},
-          i -> {
-            if (i==0) ReceiverApps.launch(this,true);
-            if (i==1) ReceiverApps.choose(this,true);
-            if (i==2) info("CarPlay","Only an authorized external receiver can provide CarPlay. A shortcut does not add compatibility.");
-          });
-      return;
-    }
-    select("Android Auto", new String[] {
-        "Open manufacturer receiver", "Choose or remove factory shortcut", "Connection checklist",
-        "Phone music library", "Experimental USB or Wi-Fi · credentials required",
-        "Other installed receiver", "Export source and licenses"},
-        choice -> {
-          if (choice==0) ReceiverApps.launch(this,false);
-          if (choice==1) ReceiverApps.choose(this,false);
-          if (choice==2) connectionReport();
-          if (choice==3) mediaLibrary();
-          if (choice==4) { player.pause(); launch(new Intent(this, Projection.class)); }
-          if (choice==5) externalReceiver();
-          if (choice==6) exportSource();
-        });
+  void headline(LinearLayout box,String title,String copy){
+    TextView heading=txt(title,21);heading.setTypeface(Typeface.DEFAULT_BOLD);heading.setTextColor(accent);
+    add(box,heading,-1,dp(48),0);
+    TextView note=txt(copy,14);note.setSingleLine(false);note.setPadding(dp(18),0,dp(18),dp(10));
+    add(box,note,-1,-2,0);
+  }
+
+  void autoPage(LinearLayout b){
+    boolean installed=false;
+    try { installed=getPackageManager().getApplicationInfo(AutoMusic.HOST,0).enabled; }
+    catch(Exception ignored){}
+    headline(b,"Android Auto",installed?"Android Auto detected on this phone. Connect to a compatible car, then select AetherDrive Mobile in the car’s media apps.":"Phone host not detected. Check Android Auto in Android settings. In a car, use the manufacturer’s receiver.");
+    row(b,"Open Android Auto settings",this::autoSettings);
+    row(b,"Choose music for Android Auto",this::mediaLibrary);
+    row(b,"USB setup",()->info("USB connection","Park first. Connect the phone to the car’s Android Auto USB data port. Unlock the phone and approve the prompts. Choose Android Auto on the vehicle screen. Charging alone does not establish a connection."));
+    row(b,"Wireless setup",()->select("Pair with a wireless Android Auto receiver",new String[]{"Open Bluetooth settings","Open Wi-Fi settings","Pairing steps"},i->{
+      if(i==2)info("Pairing","Turn on Bluetooth, Wi-Fi and location on the phone. Start pairing on the car, confirm the same code on both screens and accept the Android Auto prompt. The car must support wireless projection.");
+      else launch(new Intent(i==0?Settings.ACTION_BLUETOOTH_SETTINGS:Settings.ACTION_WIFI_SETTINGS));
+    }));
+    row(b,"Open car receiver",()->ReceiverApps.launch(this));
+    row(b,"Choose car receiver shortcut",()->ReceiverApps.choose(this));
+    row(b,"Check hardware",this::connectionReport);
+    row(b,"Experimental receiver · credentials required",()->{
+      player.pause();launch(new Intent(this,Projection.class));
+    });
+    row(b,"Other installed receiver",this::externalReceiver);
+    row(b,"Export source and licenses",this::exportSource);
+  }
+
+  void autoSettings(){
+    Intent preferences=new Intent(Intent.ACTION_APPLICATION_PREFERENCES).setPackage(AutoMusic.HOST);
+    try {startActivity(preferences);return;} catch(RuntimeException ignored){}
+    try {
+      getPackageManager().getApplicationInfo(AutoMusic.HOST,0);
+      launch(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+AutoMusic.HOST)));
+    }catch(Exception e){info("Phone setup","Search Android settings for Android Auto. A compatible phone and car receiver are required. This app cannot enable projection on an unsupported stereo.");}
+  }
+
+  void obdPage(LinearLayout b){
+    headline(b,"OBD connection","Optional Bluetooth Classic ELM327 adapter. You can use the dashboard, maps and music without one.");
+    add(b,adapterStatus=txt(link.connected?link.display(time()):"No adapter selected · optional",15),-1,dp(36),0);
+    row(b,"1   Pair in Bluetooth settings",()->launch(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)));
+    row(b,"2   Connect a paired ELM327",this::obd);
+    row(b,"3   Check live readings",()->info("Readings",link.display(time())+"\nSpeed source   "+m.source+"\n"+(m.fresh(time(),m.vehicle)?"Adapter speed   "+Math.round(m.obd)+" km/h":"No recent speed from the adapter")));
+    row(b,"Disconnect and use GPS only",()->{link.close();m.onlyGps=true;p.edit().putBoolean("only",true).apply();refresh();say("GPS only");});
+    row(b,"Where do I start?",()->info("Bluetooth OBD setup","With the car parked, plug your compatible adapter into the diagnostic socket and follow its power instructions. Pair it in Android using the code supplied by its manufacturer. Return here and select the paired adapter. Only read-only speed, RPM and coolant requests are sent. BLE and Wi-Fi adapters are unsupported."));
+  }
+
+  void phonePage(LinearLayout b){
+    headline(b,"Phone","Use your phone’s dialer or connect the car’s Bluetooth hands-free system.");
+    row(b,"Open dialer",()->launch(new Intent(Intent.ACTION_DIAL,Uri.parse("tel:"))));
+    row(b,"Find a contact",()->launch(new Intent(Intent.ACTION_VIEW,android.provider.ContactsContract.Contacts.CONTENT_URI)));
+    row(b,"Bluetooth hands-free setup",()->launch(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)));
+  }
+
+  void gpsPage(LinearLayout b){
+    headline(b,"Location & GPS","Allow precise location while using the app. Turn on Location and try outdoors with a clear view of the sky.");
+    add(b,gpsText=txt(gpsSummary(),14),-1,dp(42),0);
+    row(b,"Request precise location / retry",this::retryGps);
+    row(b,"Turn on device location",()->launch(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)));
+    row(b,"App permissions",()->launch(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName()))));
+    row(b,"Browse the offline map",()->page(1));
+    row(b,"Location diagnostics",()->info("Location providers","GPS   "+enabled("gps")+"\nFused   "+enabled("fused")+"\nNetwork   "+enabled("network")+"\nListening   "+registered+"\n"+gpsSummary()+"\nA recent or approximate reading only centers the map. Live speed requires a fresh accurate reading."));
   }
 
   void connectionReport() {
@@ -1000,7 +1094,7 @@ public class Dash extends Activity implements LocationListener {
         + "\nAttached USB devices   " + attached
         + "\nBluetooth   " + pm.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH)
         + "\nWi-Fi   " + pm.hasSystemFeature(PackageManager.FEATURE_WIFI)
-        + "\nFactory shortcut   " + (ReceiverApps.resolve(this,false)!=null ? "Selected" : "Unset")
+        + "\nFactory shortcut   " + (ReceiverApps.resolve(this)!=null ? "Selected" : "Unset")
         + "\n\nConfirm Android Auto with the unit manufacturer. For USB use a data cable and the designated port. For wireless pair in Bluetooth settings and enable Wi-Fi. Hardware flags alone cannot confirm projection.");
   }
 
@@ -1030,7 +1124,7 @@ public class Dash extends Activity implements LocationListener {
       startActivityForResult(
           new Intent(Intent.ACTION_CREATE_DOCUMENT)
               .setType("application/zip")
-              .putExtra(Intent.EXTRA_TITLE, "AetherDrive-0.3.0-source.zip")
+              .putExtra(Intent.EXTRA_TITLE, "AetherDrive-0.4.0-source.zip")
               .putExtra(Intent.EXTRA_LOCAL_ONLY, true),
           33);
     } catch (Exception e) {
@@ -1099,7 +1193,7 @@ public class Dash extends Activity implements LocationListener {
       for (int i = 0; i < names.length; i++)
         names[i] = list.get(i).getName() + " · " + list.get(i).getAddress();
       if (names.length == 0) say("Pair an ELM327 in Bluetooth settings first");
-      else select("Paired ELM327 only", names, i -> link.start(list.get(i)));
+      else select("Paired ELM327 only", names, i -> {m.onlyGps=false;p.edit().putBoolean("only",false).apply();link.start(list.get(i));});
     } catch (Exception e) {
       say("Cannot access Bluetooth");
     }
@@ -1226,6 +1320,7 @@ public class Dash extends Activity implements LocationListener {
       player.songs.addAll(chosen);
       player.index = 0;
       player.next(0);
+      page(2);
     } else if (u != null && "content".equals(u.getScheme())) {
       if (fileAction.equals("map")) load(u);
       if (fileAction.equals("glb")) readBody(u);
@@ -1331,6 +1426,8 @@ public class Dash extends Activity implements LocationListener {
                   atlas.target = null;
                   guidance.reset();
                   readingMap = false;
+                  atlas.region=file.exists()?"Imported region":"Lahore";
+                  atlas.center();atlas.lastPreview=-1;
                   atlas.roads = roads;
                   atlas.update();
                   atlas.invalidate();

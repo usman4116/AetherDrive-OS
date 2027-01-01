@@ -74,7 +74,7 @@ final class Roads {
   Roads(InputStream asset) throws Exception {
     try (DataInputStream in = new DataInputStream(new BufferedInputStream(asset, 65536))) {
       int n = in.readInt(), count = in.readInt(), strings = in.readInt();
-      if (n < 2 || n > 35000 || count < 1 || count > 55000 || strings < 1 || strings > count)
+      if (n < 2 || n > 60000 || count < 1 || count > 55000 || strings < 1 || strings > count)
         throw new IOException();
       nodes = new Node[n];
       for (int i = 0; i < n; i++) nodes[i] = new Node(i, in.readDouble(), in.readDouble());
@@ -109,7 +109,7 @@ final class Roads {
     BufferedReader in =
         new BufferedReader(new InputStreamReader(new ByteArrayInputStream(checked(data)), "UTF-8"));
     int n = Integer.parseInt(in.readLine());
-    if (n < 2 || n > 35000) throw new IOException();
+    if (n < 2 || n > 60000) throw new IOException();
     nodes = new Node[n];
     for (int i = 0; i < n; i++) {
       String[] p = in.readLine().split(" ", 2);

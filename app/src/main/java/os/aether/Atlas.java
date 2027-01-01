@@ -14,7 +14,20 @@ class Atlas extends View {
   static long minutes(double meters, double kmh) {
     return meters>0 && kmh>=5 ? (long)Math.ceil(meters*.06/kmh) : 0;
   }
-  float zoom = 1;
+  float zoom=1;
+  String region="Lahore";
+  double cameraX,cameraY,unitsX,unitsY,viewX,viewY;
+  boolean browsing;
+  void center(){browsing=false;zoom=1;invalidate();}
+  boolean previewing(){
+    if(d.preview==null||d.m.fresh(d.time(),d.m.fix))return false;
+    long age=d.time()-d.preview.getElapsedRealtimeNanos()/1000000;
+    return age>=0&&age<120000;
+  }
+  long lastPreview=-1;
+  boolean nearPreview;
+  final Paint roadText=new Paint(3);
+
   float[] segments = new float[0];
   boolean inside = true;
   long seen = -2;
@@ -37,6 +50,24 @@ class Atlas extends View {
   Atlas(Dash dash) {
     super(dash);
     d = dash;
+    ScaleGestureDetector scale=new ScaleGestureDetector(dash,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
+      public boolean onScale(ScaleGestureDetector gesture){
+        zoom=Math.max(.1f,Math.min(24,zoom*gesture.getScaleFactor()));
+        invalidate();return true;
+      }
+    });
+    GestureDetector pan=new GestureDetector(dash,new GestureDetector.SimpleOnGestureListener(){
+      public boolean onDown(MotionEvent e){return true;}
+      public boolean onDoubleTap(MotionEvent e){zoom=Math.min(24,zoom*1.8f);invalidate();return true;}
+      public boolean onSingleTapConfirmed(MotionEvent e){performClick();return true;}
+      public boolean onScroll(MotionEvent a,MotionEvent b,float dx,float dy){
+        if(scale.isInProgress()||unitsX<=0||!d.allowed())return false;
+        if(!browsing){viewX=cameraX;viewY=cameraY;browsing=true;}
+        viewX-=dy/unitsY;viewY+=dx/unitsX;
+        invalidate();return true;
+      }
+    });
+    setOnTouchListener((v,e)->{scale.onTouchEvent(e);pan.onTouchEvent(e);return true;});
     setOnClickListener(
         v -> {
           if (d.parked()) d.search();
@@ -104,11 +135,22 @@ class Atlas extends View {
     }
     boolean outside = gps && !inside;
     gps = gps && !outside;
-    Roads.Node a = roads.nodes[roads.nodes.length / 2];
-    double x = gps ? m.lat : target == null ? a.x : target.x,
-        y = gps ? m.lon : target == null ? a.y : target.y;
-    float k = d.dp(1) * zoom * (gps ? (m.speed > 55 ? .29f : .68f) : .085f);
-    double sy = k * 111195, sx = sy * Math.cos(Math.toRadians(x));
+    if(previewing() && lastPreview!=d.preview.getElapsedRealtimeNanos()){
+      lastPreview=d.preview.getElapsedRealtimeNanos();
+      Roads.Node n=roads.nearest(d.preview.getLatitude(),d.preview.getLongitude());
+      nearPreview=Motion.distance(n.x,n.y,d.preview.getLatitude(),d.preview.getLongitude())<1000;
+    }
+    boolean approximate=previewing()&&nearPreview&&target==null;
+    Roads.Node a=roads.nodes[roads.nodes.length/2];
+    boolean lahore=region.equals("Lahore");
+    double x=gps?m.lat:target!=null?target.x:approximate?d.preview.getLatitude():lahore?31.466:a.x;
+    double y=gps?m.lon:target!=null?target.y:approximate?d.preview.getLongitude():lahore?74.288:a.y;
+    if(browsing){x=viewX;y=viewY;}
+    cameraX=x;cameraY=y;
+    float k=d.getResources().getDisplayMetrics().density*zoom*(gps?(m.speed>55?.25f:.48f):target!=null?.32f:approximate?.09f:.055f);
+    double sy=unitsY=k*111195,sx=unitsX=sy*Math.cos(Math.toRadians(x));
+    float dotX=(float)(((gps?m.lon:approximate?d.preview.getLongitude():y)-y)*sx+w/2);
+    float dotY=(float)((x-(gps?m.lat:approximate?d.preview.getLatitude():x))*sy+h/2);
     p.setStrokeCap(Paint.Cap.ROUND);
     if (segments.length < roads.lines.size() * 4) segments = new float[roads.lines.size() * 4];
     for (int i = 0; i < 2; i++) {
@@ -134,6 +176,29 @@ class Atlas extends View {
       }
       if (count > 0) c.drawLines(segments, 0, count, p);
     }
+    roadText.setTextSize(d.dp(11));
+    roadText.setTextAlign(Paint.Align.CENTER);
+    float[] coords=new float[20];
+    int labels=0;
+    for(Map.Entry<String,Roads.Node> entry:roads.index.entrySet()){
+      Roads.Node n=entry.getValue();
+      float tx=(float)((n.y-y)*sx+w/2),ty=(float)((x-n.x)*sy+h/2);
+      if(tx<d.dp(44)||tx>w-d.dp(44)||ty<d.dp(22)||ty>h-d.dp(28))continue;
+      boolean space=true;
+      for(int i=0;i<labels;i++) if(Math.abs(coords[i*2]-tx)<d.dp(120)&&Math.abs(coords[i*2+1]-ty)<d.dp(31))space=false;
+      if(!space||entry.getKey().length()>24)continue;
+      coords[labels*2]=tx;coords[labels*2+1]=ty;
+      roadText.setStyle(Paint.Style.STROKE);roadText.setStrokeWidth(d.dp(3));roadText.setColor(d.panel);
+      c.drawText(entry.getKey(),tx,ty,roadText);
+      roadText.setStyle(Paint.Style.FILL);roadText.setColor(d.ink);
+      c.drawText(entry.getKey(),tx,ty,roadText);
+      if(++labels==10)break;
+    }
+    if(approximate){
+      p.setColor(0x406ca7ff);
+      c.drawCircle(dotX,dotY,Math.min(w/3f,Math.max(d.dp(15),d.preview.getAccuracy()*k)),p);
+      p.setColor(0xff87aaff);c.drawCircle(dotX,dotY,d.dp(5),p);
+    }
     if (outside) {
       p.setColor(d.panel);
       c.drawRect(0, 0, w, d.dp(30), p);
@@ -147,13 +212,13 @@ class Atlas extends View {
     }
     if (gps) {
       p.setColor(Color.WHITE);
-      c.drawCircle(w / 2, h / 2, d.dp(10), p);
+      c.drawCircle(dotX, dotY, d.dp(10), p);
       p.setColor(0xff216bed);
-      c.drawCircle(w / 2, h / 2, d.dp(7), p);
+      c.drawCircle(dotX, dotY, d.dp(7), p);
       if (!Double.isNaN(m.bearing) && m.speed >= 3) {
         c.save();
-        c.rotate((float) m.bearing, w / 2, h / 2);
-        c.drawLine(w / 2, h / 2, w / 2, h / 2 - d.dp(19), p);
+        c.rotate((float) m.bearing, dotX, dotY);
+        c.drawLine(dotX, dotY, dotX, dotY - d.dp(19), p);
         c.restore();
       }
     }

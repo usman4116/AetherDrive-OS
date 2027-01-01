@@ -16,7 +16,7 @@ import java.time.Duration;
 public class DashboardTest {
  @Test public void onboardingAndUnknownSpeed(){
   try(ActivityController<Dash> c=Robolectric.buildActivity(Dash.class).create()){
-   Dash d=c.get();assertEquals(9,d.dock.getChildCount());assertFalse(d.allowed());
+   Dash d=c.get();assertEquals(9,d.dock.getChildCount());assertTrue(d.allowed());assertFalse(d.measuredParked());
    assertTrue(d.setup); d.welcome(); assertTrue(d.modal.isShowing());d.modal.dismiss();
    assertEquals("—",d.speed.getText().toString());
   }
@@ -33,7 +33,7 @@ public class DashboardTest {
    d.p.edit().putBoolean("night",true).apply();
    for(int h=0;h<24;h++)assertEquals(h>=19||h<6?6:7,d.themeAt(h));
    d.p.edit().putBoolean("night",false).apply();
-   d.page(4);d.refresh();assertEquals(0,d.page);
+   d.page(4);d.refresh();assertEquals(4,d.page);
    d.page(3);d.m.vehicle(d.time(),24);d.refresh();assertTrue(d.m.active);assertEquals(0,d.page);
    d.m.vehicle(d.time(),0);d.refresh();assertFalse(d.allowed());assertEquals(Motion.State.TEMPORARILY_STOPPED,d.m.state);
    d.saveTrip();d.onProfile();assertTrue(d.m.active);
@@ -143,11 +143,11 @@ public class DashboardTest {
 
  @Test public void factoryLauncherRequiresSelection(){
   try(ActivityController<Dash> c=Robolectric.buildActivity(Dash.class).create()){
-   Dash d=c.get();assertNull(ReceiverApps.resolve(d,false));
+   Dash d=c.get();assertNull(ReceiverApps.resolve(d));
    d.db.edit().putString("autoApp","os.aether/.Dash").apply();
-   assertNull(ReceiverApps.resolve(d,false));assertNull(ReceiverApps.resolve(d,true));
+   assertNull(ReceiverApps.resolve(d));
    d.connectionReport();assertTrue(d.modal.isShowing());d.modal.dismiss();
-   d.receiver(false);assertFalse(d.modal.isShowing());
+   d.page(5);assertEquals(5,d.page);
   }
  }
  @Test public void retryRequiresEstablishedOptInSession() throws Exception {
@@ -200,6 +200,49 @@ public class DashboardTest {
     assertEquals("OBD · — rpm  85 °C",link.display(4000));
     assertEquals("OBD · — rpm  — °C",link.display(6000));
     link.close();assertEquals("OBD offline",link.display(6500));assertEquals(-1,c.get().m.vehicle);
+  }
+ }
+ @Test public void zeroSensorsAllPagesAndPicker(){
+  try(ActivityController<Dash> c=Robolectric.buildActivity(Dash.class).create()){
+   Dash d=c.get();d.setup=false;d.refresh();assertTrue(d.allowed());assertFalse(d.measuredParked());
+   for(int i=0;i<9;i++){
+    d.buttons.get(i).performClick();d.refresh();
+    if(i==7){assertTrue(d.modal.isShowing());d.modal.dismiss();}
+    else assertEquals(d.destinations[i],d.page);
+   }
+   d.page(2);
+   d.pick("audio");
+   android.content.Intent request=Shadows.shadowOf(d).getNextStartedActivity();
+   assertEquals(android.content.Intent.ACTION_OPEN_DOCUMENT,request.getAction());
+   assertEquals("audio/*",request.getType());
+   d.page(9);d.refresh();assertNotNull(d.gpsText);assertTrue(d.allowed());
+   d.page(6);d.refresh();assertNotNull(d.adapterStatus);
+   d.m.vehicle(d.time(),30);d.refresh();assertFalse(d.allowed());assertEquals(0,d.page);
+  }
+ }
+
+ @Test public void preciseLocationUpdatesAndExpires(){
+  try(ActivityController<Dash> c=Robolectric.buildActivity(Dash.class).create()){
+   Dash d=c.get();org.robolectric.Shadows.shadowOf(d.getApplication()).grantPermissions(android.Manifest.permission.ACCESS_FINE_LOCATION,android.Manifest.permission.ACCESS_COARSE_LOCATION);
+   android.location.Location fix=new android.location.Location("gps");
+   fix.setLatitude(31.451);fix.setLongitude(74.294);fix.setAccuracy(4);fix.setSpeed(10);
+   fix.setSpeedAccuracyMetersPerSecond(.3f);fix.setElapsedRealtimeNanos(d.time()*1000000);
+   d.onLocationChanged(fix);assertEquals("36",d.speed.getText().toString());assertFalse(d.allowed());
+   org.robolectric.shadows.ShadowSystemClock.advanceBy(Duration.ofSeconds(6));d.refresh();
+   assertEquals("—",d.speed.getText().toString());assertTrue(d.atlas.previewing());assertFalse(d.allowed());
+  }
+ }
+
+ @Test @Config(sdk={27,35},manifest=Config.NONE,qualifiers="w360dp-h740dp-port")
+ public void portraitAllThemes(){
+  try(ActivityController<Dash> c=Robolectric.buildActivity(Dash.class).create()){
+   Dash d=c.get();assertTrue(d.portrait);assertEquals(9,d.buttons.size());
+   for(int i=0;i<8;i++){
+    d.p.edit().putInt("theme",i).apply();d.render();
+    d.speed.layout(0,0,152,145);
+    d.speed.draw(new android.graphics.Canvas(android.graphics.Bitmap.createBitmap(152,145,android.graphics.Bitmap.Config.ARGB_8888)));
+    assertEquals(i,d.appliedTheme);
+   }
   }
  }
 }

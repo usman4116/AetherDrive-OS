@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="os.aether" android:versionCode="4" android:versionName="0.3.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="os.aether.mobile" android:versionCode="5" android:versionName="0.4.0">
  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
  <uses-permission android:name="android.permission.INTERNET"/>
  <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
@@ -19,11 +19,11 @@
  <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent><package android:name="com.google.android.projection.gearhead"/><intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent></queries>
  <application android:icon="@drawable/emblem" android:label="@string/app_name" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false" android:debuggable="DEBUG" android:usesCleartextTraffic="false">
  <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc"/>
- <service android:name=".AutoMusic" android:exported="true">
+ <service android:name="os.aether.AutoMusic" android:exported="true">
   <intent-filter><action android:name="android.media.browse.MediaBrowserService"/></intent-filter>
  </service>
- <activity android:name=".Projection" android:exported="false" android:screenOrientation="sensorLandscape" android:configChanges="screenSize|keyboardHidden|orientation|uiMode"/>
- <activity android:name=".Dash" android:screenOrientation="sensorLandscape" android:windowSoftInputMode="adjustResize" android:exported="true" android:launchMode="singleTask">
+ <activity android:name="os.aether.Projection" android:exported="false" android:screenOrientation="sensorLandscape" android:configChanges="screenSize|keyboardHidden|orientation|uiMode|smallestScreenSize"/>
+ <activity android:name="os.aether.Dash" android:screenOrientation="fullUser" android:windowSoftInputMode="adjustResize" android:exported="true" android:launchMode="singleTask">
  <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
  <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
  </activity></application></manifest>

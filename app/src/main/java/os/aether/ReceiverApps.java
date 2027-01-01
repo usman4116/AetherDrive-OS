@@ -6,7 +6,7 @@ import java.util.*;
 
 /** User-selected factory shortcuts only. No claims about supported protocols or licensing. */
 final class ReceiverApps {
-  static String key(boolean apple) { return apple ? "carplayApp" : "autoApp"; }
+  static String key() { return "autoApp"; }
 
   static List<ResolveInfo> available(Context c) {
     PackageManager pm = c.getPackageManager();
@@ -22,8 +22,8 @@ final class ReceiverApps {
     return result;
   }
 
-  static Intent resolve(Context c, boolean apple) {
-    String id = c.getSharedPreferences("drive", 0).getString(key(apple), "");
+  static Intent resolve(Context c) {
+    String id = c.getSharedPreferences("drive", 0).getString(key(), "");
     for (ResolveInfo app : available(c)) {
       ComponentName candidate = Dash.component(app);
       if (candidate.flattenToString().equals(id)) return Intent.makeMainActivity(candidate);
@@ -31,7 +31,7 @@ final class ReceiverApps {
     return null;
   }
 
-  static void choose(Dash d, boolean apple) {
+  static void choose(Dash d) {
     List<ResolveInfo> apps = available(d);
     String[] labels = new String[apps.size()+1];
     labels[0] = "Remove shortcut";
@@ -40,14 +40,14 @@ final class ReceiverApps {
       labels[i+1] = app.loadLabel(d.getPackageManager()) + "  ·  " + app.activityInfo.packageName;
     }
     d.select("Select only a receiver confirmed by your manufacturer", labels, i -> {
-      d.db.edit().putString(key(apple), i==0 ? "" : Dash.component(apps.get(i-1)).flattenToString()).apply();
+      d.db.edit().putString(key(), i==0 ? "" : Dash.component(apps.get(i-1)).flattenToString()).apply();
       d.say(i==0 ? "Shortcut cleared" : "Shortcut saved · compatibility unverified");
     });
   }
 
-  static void launch(Dash d, boolean apple) {
-    Intent i = resolve(d,apple);
-    if (i == null) choose(d,apple);
+  static void launch(Dash d) {
+    Intent i = resolve(d);
+    if (i == null) choose(d);
     else { d.player.pause(); d.launch(i); }
   }
 }

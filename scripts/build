@@ -4,9 +4,11 @@ cd "$(dirname "$0")/.."
 [[ ${1:-} =~ ^(test|check|assembleDebug|assembleRelease)$ ]] || exit 2
 j=app/src/main/java/os/aether
 mkdir -p build/tests build/assets
-python3 scripts/package-map.py app/src/main/assets/Lahore-UMT.admap build/assets/region.bin
+gzip -dc app/src/main/assets/Lahore.admap.gz > build/lahore.admap
+python3 scripts/package-map.py build/lahore.admap build/assets/region.bin
 javac -Xlint:-options --release 8 -d build/tests "$j"/{Motion,Roads,Shape,Elm}.java tests/*.java
-java -ea -cp build/tests os.aether.Tests app/src/main/assets/Lahore-UMT.admap build/assets/region.bin
+java -ea -cp build/tests os.aether.Tests app/src/main/assets/Lahore-UMT.admap
+java -ea -cp build/tests os.aether.Tests build/lahore.admap build/assets/region.bin
 [[ $1 != test ]] || exit 0
 scripts/receiver
 scripts/receiver-dex

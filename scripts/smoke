@@ -9,8 +9,9 @@ for t in {1..60}; do
  sleep 2
 done
 adb install --no-streaming -r -g build/assembleDebug/AetherDrive-debug.apk
-adb shell am start -W -n os.aether/.Dash | tee build/evidence/start.txt
-adb shell pidof os.aether
+adb shell cmd location set-location-enabled false
+adb shell am start -W -n os.aether.mobile/os.aether.Dash | tee build/evidence/start.txt
+adb shell pidof os.aether.mobile
 function capture_screen() {
  adb shell rm -f /sdcard/aether-test.xml
  adb shell uiautomator dump /sdcard/aether-test.xml
@@ -28,8 +29,9 @@ for i in {1..8}; do
 done
 grep -q 'SEARCH STREETS' build/evidence/dashboard.xml
 grep -qi 'Garage' build/evidence/dashboard.xml
-adb shell dumpsys meminfo os.aether > build/evidence/meminfo.txt
-adb shell pidof os.aether
+python3 scripts/phone-test.py
+adb shell dumpsys meminfo os.aether.mobile > build/evidence/meminfo.txt
+adb shell pidof os.aether.mobile
 adb install --no-streaming -r build/device/test.apk
 adb shell am instrument -w os.aether.tests/.PlaybackTest | tee build/evidence/media.txt
 grep -q 'verification=MEDIA_PASS' build/evidence/media.txt
