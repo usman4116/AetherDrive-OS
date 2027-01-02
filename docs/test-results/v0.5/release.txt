@@ -18,8 +18,6 @@ kotlin.zip: OK
 kotlinc/lib/kotlin-stdlib.jar: OK
 JUnit version 4.13.2
 ............................
-Time: 0.284
+Time: 0.289
 
 OK (28 tests)
-
-error: string too large to encode using UTF-8 written instead as 'STRING_TOO_LARGE'.

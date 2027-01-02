@@ -25,6 +25,15 @@ cp build/link/classes.dex "$out/classes2.dex"
 sed "s/DEBUG/$([[ $1 == assembleDebug ]] && echo true || echo false)/" app/src/main/AndroidManifest.xml > "$out/AndroidManifest.xml"
 "$bt/aapt2" compile --dir app/src/main/res -o "$out/res.zip"
 "$bt/aapt2" link "$out/res.zip" -A build/assets -I "$sdk" --manifest "$out/AndroidManifest.xml" -o "$out/app.zip"
+python3 - "$out/app.zip" <<'CHECK'
+import sys,zipfile
+with zipfile.ZipFile(sys.argv[1]) as apk:
+ for name in apk.namelist():
+  if name.startswith("res/drawable/brand_"):
+   data=apk.read(name)
+   if any("STRING_TOO_LARGE".encode(codec) in data for codec in ("utf-8","utf-16le")):
+    raise SystemExit("Invalid vector in "+name)
+CHECK
 (cd "$out"; zip -q -0 app.zip classes.dex classes2.dex)
 "$bt/zipalign" -f 4 "$out/app.zip" "$out/unsigned.apk"
 cmp <(unzip -p "$out/unsigned.apk" classes2.dex) build/link/classes.dex
