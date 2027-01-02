@@ -1,3 +1,9 @@
+# 0.5.0 · 2 January 2027
+
+- Brand-first setup, personal greeting on launch and wake, optional charging trigger, custom local logos and Garage preview.
+- Expanded Lahore streets and local place search, pin destinations, route overview, alternative selection and automatic following on movement.
+- Same mobile application ID as 0.4. The earlier os.aether package remains separate.
+
 # 0.4.0 Mobile diagnostic alpha
 
 - Added portrait and landscape navigation, eight gauge themes, location diagnostics, a standalone Bluetooth OBD page and phone shortcuts. Browsing before a trip works without a speed sensor.

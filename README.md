@@ -1,4 +1,4 @@
-# AetherDrive Mobile · 0.4.0 diagnostic alpha
+# AetherDrive Mobile · 0.5.0 diagnostic alpha
 AetherSync Technology · native Android · API 26+ target devices
 
 This is an experimental, local infotainment application. It is intended for bench evaluation. Do not rely on the display for safe driving, route legality, parking decisions or vehicle control. It does not replace Android. Review KNOWN_LIMITATIONS.md before installing.
@@ -6,9 +6,9 @@ This is an experimental, local infotainment application. It is intended for benc
 ## First session
 
 1. Use the signed debug APK in portrait or landscape on a spare device. Leave the existing home app as default. See BUILD_INSTRUCTIONS.md.
-2. Grant precise location for GPS. Enter a driver and vehicle, choose the closest generic body type and a palette, then confirm you are parked. If you dismiss setup, open Garage → Driver & vehicle. This build installs separately as os.aether.mobile. Older local records stay in the previous app.
+2. Select the car brand first. Tap the welcome screen to skip it. Grant precise location for GPS. Enter a driver and vehicle, choose the closest generic body type and a palette, then confirm you are parked. If you dismiss setup, open Garage → Driver & vehicle. This build updates 0.4 in place. Garage → Car brand changes the greeting. Choose Startup logo to use a local image instead of the default badge or text. The greeting plays on launch or when Home wakes outside a trip. An optional charging-power greeting works with ignition-switched power while Home is open. Android does not report ignition here, and the app does not start itself at boot.
 3. Tap AETHER to switch dashboard styles. GPS and OBD are optional for browsing before a trip. GPS shows permissions, signal details and retry controls. OBD has its own pairing guide. Garage offers driver selection, body dimensions, paint, wheel presets and journal entries. An estimated stop during a trip stays locked.
-4. Map opens the offline view. A simplified Lahore road network is bundled. Use the header to find a named street. Guidance requires a GPS fix near the graph. See OFFLINE_MAPS.md.
+4. Map opens the offline view. A simplified Lahore road network is bundled. While parked, tap Search streets → Find street or place, or hold a point on the map. Route fits the path on screen. Center follows your position. Swap selects a second route when available. Guidance requires a GPS fix near the graph. See OFFLINE_MAPS.md.
 5. Music → Open audio playlist opens the local document picker for one or more tracks. External apps launch through Apps. Read CONNECTIVITY.md before attempting Bluetooth or projection.
 
 ## Using Android Auto

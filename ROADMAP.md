@@ -1,4 +1,4 @@
-# Delivery status · 0.4
+# Delivery status · 0.5
 
 Numbers follow section 32 of docs/PRODUCT_SPEC.md. This is a bench build. Each remaining check needs its own evidence.
 

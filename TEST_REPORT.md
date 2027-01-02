@@ -1,3 +1,7 @@
+# Mobile verification · 0.5 · 2 January 2027
+
+See docs/test-results/v0.5 and GitHub Actions artifacts. The expanded road database contains 202,786 nodes, 258,703 segments and 3,138 named streets. The additional index has 6,199 place entries. All 20 sampled routes connect, including the sampled destinations in both binary and text formats. Tests separately check the previously isolated street, route bounds, a second route, movement towards Emporium Mall, GPS expiry and startup behavior. Emulator checks use simulated positions. No on-road or physical ignition test is represented.
+
 # Mobile verification · 0.4 · 1 January 2027
 
 See docs/test-results/v0.4 for local builds and test logs. The Android emulator workflow stores UI screenshots, hierarchy dumps, launch timing and media instrumentation results as artifacts. The API 30 emulator starts with location disabled and permissions granted. Simulated location, framework playback and app navigation do not establish real satellite reception, a Bluetooth link or Android Auto projection.

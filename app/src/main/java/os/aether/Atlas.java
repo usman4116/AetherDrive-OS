@@ -8,7 +8,15 @@ class Atlas extends View {
   final Dash d;
   Roads roads;
   Roads.Node target, origin;
-  List<Roads.Edge> path;
+  List<Roads.Edge> path,alternate;
+
+  void swapRoute(){
+    if(!d.parked())return;
+    if(alternate==null){d.say("No distinct alternative available for this route");return;}
+    List<Roads.Edge> other=alternate;
+    alternate=path;overview=true;browsing=false;
+    d.guidance.reset();applyRoute(other);d.refresh();
+  }
   String cue = "";
   double remaining;
   static long minutes(double meters, double kmh) {
@@ -22,7 +30,7 @@ class Atlas extends View {
   final ArrayList<Roads.Edge> visible=new ArrayList<>();
   volatile long request;
   void start(Roads.Node point,String label){
-    center();request++;path=null;origin=null;target=point;destination=label;
+    center();request++;alternate=null;path=null;origin=null;target=point;destination=label;
     overview=true;d.guidance.reset();update();d.page(1);
   }
   void pin(float px,float py){
@@ -105,24 +113,26 @@ class Atlas extends View {
     Motion m = d.m;
     if (roads == null || target == null) {
       cue = "";overview=false;destination="";
-      path = null;
+      alternate=null;path = null;
       origin = null;
       return;
     }
     if (!m.fresh(d.time(), m.fix)) {
       cue = "Waiting for GPS";
-      path = null;
+      alternate=null;path = null;
       origin = null;
       return;
     }
     Roads.Node n = roads.nearest(m.lat, m.lon);
     if (Motion.distance(m.lat, m.lon, n.x, n.y) > 100) {
       cue = "Outside road coverage";
-      path = null;
+      alternate=null;path = null;
       origin = null;
       return;
     }
+    if(!d.allowed())alternate=null;
     if (n == origin) return;
+    alternate=null;
     // Advance along the known path without clearing or recomputing the polyline.
     if(path!=null){
       int count=0;
@@ -139,15 +149,18 @@ class Atlas extends View {
     origin = n;
     Roads.Node end = target;
     Roads data = roads;
+    boolean compare=d.allowed();
     long ticket=++request;
     cue = path==null?"Calculating…":"Recalculating…";
     d.worker.execute(
         () -> {
           if(request!=ticket)return;
           List<Roads.Edge> result = data.route(n, end);
+          List<Roads.Edge> other=compare && ticket==request?data.alternative(n,end,result):null;
           d.h.post(
               () -> {
                 if(ticket==request && origin==n && target==end && data==roads) {
+                  alternate=d.allowed()?other:null;
                   applyRoute(result);
                   d.refresh();
                 }
@@ -192,6 +205,10 @@ class Atlas extends View {
         north=Math.max(north,e.a.x);south=Math.min(south,e.a.x);
         east=Math.max(east,e.a.y);west=Math.min(west,e.a.y);
       }
+      if(alternate!=null)for(Roads.Edge e:alternate){
+        north=Math.max(north,e.a.x);south=Math.min(south,e.a.x);
+        east=Math.max(east,e.a.y);west=Math.min(west,e.a.y);
+      }
       x=(north+south)/2;y=(east+west)/2;
       k=(float)Math.min(Math.max(1,w-d.dp(58))/Math.max(240,(east-west)*111195*Math.cos(Math.toRadians(x))),
           Math.max(1,h-d.dp(64))/Math.max(240,(north-south)*111195));
@@ -203,13 +220,15 @@ class Atlas extends View {
     p.setStrokeCap(Paint.Cap.ROUND);
     List<Roads.Edge> streets=roads.visible(x,y,w/(2*sx),h/(2*sy),visible);
     int needed=Math.max(streets.size(),path==null?0:path.size())*4;
+    if(alternate!=null)needed=Math.max(needed,alternate.size()*4);
     if(segments.length<needed)segments=new float[needed+1024];
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < 3; i++) {
       int count = 0;
       if (i == 1 && path == null) break;
+      if(i==1 && (!overview||alternate==null))continue;
       p.setStrokeWidth(i==0 ? Math.max(1,Math.min(d.dp(2),k*16)) : d.dp(5));
-      p.setColor(i == 0 ? (d.light ? 0xffbbc9d5 : 0xff425063) : d.accent);
-      for (Roads.Edge e : i == 0 ? streets : path) {
+      p.setColor(i == 0 ? (d.light ? 0xffbbc9d5 : 0xff425063) : i==1?0xffa68bef:d.accent);
+      for (Roads.Edge e : i == 0 ? streets : i==1 ? alternate : path) {
         if(i==0 && k<.06f && e.road.equals("Road"))continue;
         float x1 = (float) ((e.a.y - y) * sx + w / 2),
             y1 = (float) ((x - e.a.x) * sy + h / 2),

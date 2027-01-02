@@ -57,6 +57,13 @@ public class DashboardTest {
    d.intro.dismiss();Shadows.shadowOf(Looper.getMainLooper()).idle();
    d.wasAsleep=true;d.welcomeOnWake();assertTrue(d.intro.isShowing());
    d.intro.dismiss();Shadows.shadowOf(Looper.getMainLooper()).idle();
+   d.running=true;
+   android.content.Intent power=new android.content.Intent(android.content.Intent.ACTION_POWER_CONNECTED);
+   d.wake.onReceive(d,power);assertNull(d.intro);
+   d.p.edit().putBoolean("powerWelcome",true).apply();
+   d.wake.onReceive(d,power);assertTrue(d.intro.isShowing());
+   d.intro.dismiss();Shadows.shadowOf(Looper.getMainLooper()).idle();
+   d.running=false;
    d.m.active=true;d.wasAsleep=true;d.welcomeOnWake();assertNull(d.intro);
   }
  }
@@ -75,6 +82,10 @@ public class DashboardTest {
     assertTrue(Math.abs(e.a.x-a.cameraX)*a.unitsY<225);
     assertTrue(Math.abs(e.a.y-a.cameraY)*a.unitsX<320);
    }
+   assertNotNull(a.alternate);
+   java.util.List<Roads.Edge> original=a.path;
+   a.swapRoute();assertNotEquals(original,a.path);assertEquals(original,a.alternate);
+   a.swapRoute();assertEquals(original,a.path);
    Roads.Node next=a.path.get(0).b;double before=a.remaining;
    org.robolectric.shadows.ShadowSystemClock.advanceBy(Duration.ofSeconds(3));
    t=d.time();assertTrue(d.m.location(t,t,next.x,next.y,4,8,.4,15));d.refresh();

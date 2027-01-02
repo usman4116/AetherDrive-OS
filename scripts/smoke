@@ -8,6 +8,8 @@ for t in {1..60}; do
  if [[ $(adb shell getprop sys.boot_completed | tr -d '\r') == 1 ]] && adb shell pm path android | grep -q package; then break; fi
  sleep 2
 done
+adb logcat -d -b crash > build/evidence/boot-crash.log
+adb logcat -c -b crash
 adb install --no-streaming -r -g build/assembleDebug/AetherDrive-debug.apk
 adb shell cmd location set-location-enabled false
 adb shell am start -W -n os.aether.mobile/os.aether.Dash | tee build/evidence/start.txt
@@ -22,6 +24,7 @@ function capture_screen() {
 capture_screen brands
 grep -q "Choose your car brand" build/evidence/brands.xml
 python3 scripts/brand-test.py
+java scripts/CheckWelcome.java build/evidence/welcome.png
 capture_screen setup
 grep -q 'Welcome to AetherDrive' build/evidence/setup.xml
 adb shell input keyevent BACK

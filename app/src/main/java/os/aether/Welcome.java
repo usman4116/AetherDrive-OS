@@ -32,9 +32,38 @@ final class Welcome {
   }
   static void save(Dash d,String name,boolean initial) {
     if(!d.allowed())return;
+    if(!name.equals(d.p.getString("brand","")))d.p.edit().remove("badge").apply();
     d.p.edit().putString("brand",name).apply();
     if(!initial && d.page==3)d.page(3);
     show(d,initial);
+  }
+  static void importBadge(Dash d,android.net.Uri uri){
+    android.content.SharedPreferences owner=d.p;
+    String make=owner.getString("brand","");
+    d.worker.execute(()->{
+      try {
+        byte[] bytes=Roads.bytes(d.getContentResolver().openInputStream(uri),4000000);
+        BitmapFactory.Options options=new BitmapFactory.Options();
+        options.inJustDecodeBounds=true;
+        BitmapFactory.decodeByteArray(bytes,0,bytes.length,options);
+        if(options.outHeight<=0||options.outWidth<=0||options.outHeight>8192||options.outWidth>8192)
+          throw new java.io.IOException();
+        options.inSampleSize=1;
+        while(Math.max(options.outHeight,options.outWidth)/options.inSampleSize>320)options.inSampleSize*=2;
+        options.inJustDecodeBounds=false;
+        Bitmap image=BitmapFactory.decodeByteArray(bytes,0,bytes.length,options);
+        if(image==null)throw new java.io.IOException();
+        java.io.ByteArrayOutputStream output=new java.io.ByteArrayOutputStream();
+        if(!image.compress(Bitmap.CompressFormat.PNG,100,output))throw new java.io.IOException();
+        String png=android.util.Base64.encodeToString(output.toByteArray(),android.util.Base64.NO_WRAP);
+        d.h.post(()->{
+          if(!d.isDestroyed() && d.p==owner && make.equals(owner.getString("brand","")) && d.allowed()){
+            owner.edit().putString("badge",png).apply();
+            show(d,false);
+          }
+        });
+      }catch(Exception e){d.h.post(()->d.say("Choose a local PNG or JPEG up to 4 MB and 8192 pixels per side."));}
+    });
   }
   static void show(Dash d,boolean initial) {
     String make=d.p.getString("brand","");
@@ -53,9 +82,16 @@ final class Welcome {
         make.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]","");
     int id=d.getResources().getIdentifier("brand_"+key,"drawable",d.getPackageName());
     int height=Math.min(d.dp(146),d.getResources().getDisplayMetrics().heightPixels/3);
-    if(id!=0){
+    String custom=d.p.getString("badge","");
+    if(!custom.isEmpty() || id!=0){
       ImageView badge=new ImageView(d);
-      badge.setImageResource(id);badge.setContentDescription(make+" logo");
+      badge.setLayerType(View.LAYER_TYPE_SOFTWARE,null);
+      if(custom.isEmpty())badge.setImageResource(id);
+      else{
+        byte[] pixels=android.util.Base64.decode(custom,android.util.Base64.NO_WRAP);
+        badge.setImageBitmap(BitmapFactory.decodeByteArray(pixels,0,pixels.length));
+      }
+      badge.setContentDescription(make+" logo");
       badge.setScaleType(ImageView.ScaleType.FIT_CENTER);
       d.add(layout,badge,Math.min(d.dp(244),d.getResources().getDisplayMetrics().widthPixels-d.dp(32)),height,0);
     }else{

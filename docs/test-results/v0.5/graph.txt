@@ -1,0 +1,13 @@
+Malformed maps, bundled shapes, interrupted stops and ELM validation passed
+Motion and fallback passed
+ELM and shape checks passed
+Routing, turn and integrity passed
+24231 segments / 351 named streets
+20 connected of 20 sampled routes
+Malformed maps, bundled shapes, interrupted stops and ELM validation passed
+Motion and fallback passed
+ELM and shape checks passed
+Routing, turn and integrity passed
+258703 segments / 3138 named streets
+20 connected of 20 sampled routes
+Binary region equivalence and routing passed

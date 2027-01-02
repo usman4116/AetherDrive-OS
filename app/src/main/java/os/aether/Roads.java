@@ -206,6 +206,22 @@ final class Roads {
   }
 
   List<Edge> route(Node start, Node finish) {
+    return route(start,finish,Collections.emptySet());
+  }
+
+  List<Edge> alternative(Node start,Node finish,List<Edge> primary){
+    if(primary==null || primary.isEmpty())return null;
+    // Penalize overlapping directed edges without changing measured lengths.
+    Set<Edge> used=new HashSet<>(primary);
+    List<Edge> other=route(start,finish,used);
+    if(other==null || other.equals(primary))return null;
+    double distance=0, extra=0, original=0;
+    for(Edge e:primary)original+=e.length;
+    for(Edge e:other){distance+=e.length;if(!used.contains(e))extra+=e.length;}
+    return distance<=original*1.6 && extra>Math.min(100,original*.15)?other:null;
+  }
+
+  private List<Edge> route(Node start, Node finish, Set<Edge> avoid) {
     PriorityQueue<Step> q = new PriorityQueue<>();
     double[] costs = new double[nodes.length];
     Arrays.fill(costs, Double.POSITIVE_INFINITY);
@@ -217,7 +233,7 @@ final class Roads {
       if (s.node == finish) break;
       if (s.cost > costs[s.node.id]) continue;
       for (Edge e : s.node.out) {
-        double next = s.cost + e.length;
+        double next = s.cost + e.length*(avoid.contains(e)?2.2:1);
         if (next < costs[e.b.id]) {
           costs[e.b.id] = next;
           prev[e.b.id] = e;

@@ -161,6 +161,7 @@ public class Dash extends Activity implements LocationListener {
     setContentView(root);
     IntentFilter power = new IntentFilter(Intent.ACTION_SCREEN_OFF);
     power.addAction(Intent.ACTION_SCREEN_ON);
+    power.addAction(Intent.ACTION_POWER_CONNECTED);
     registerReceiver(wake,power);
     render();
     root.postDelayed(
@@ -175,10 +176,15 @@ public class Dash extends Activity implements LocationListener {
 
   Dialog intro;
   boolean wasAsleep,drivingBefore;
+  TextView alternateButton;
   final BroadcastReceiver wake = new BroadcastReceiver(){
     public void onReceive(Context context,Intent event){
       if(Intent.ACTION_SCREEN_OFF.equals(event.getAction()))wasAsleep=true;
-      else if(running)welcomeOnWake();
+      else {
+        if(Intent.ACTION_POWER_CONNECTED.equals(event.getAction()) && p.getBoolean("powerWelcome",false))
+          wasAsleep=true;
+        if(running)welcomeOnWake();
+      }
     }
   };
   void welcomeOnWake(){
@@ -457,6 +463,7 @@ public class Dash extends Activity implements LocationListener {
       if(!gpsOk) guidance.reset();
       atlas.invalidate();
     }
+    if(alternateButton!=null)alternateButton.setVisibility(atlas.alternate==null?View.GONE:View.VISIBLE);
     updateLabel(guide,
         atlas.cue.isEmpty()
             ? "OFFLINE    /    "
@@ -579,6 +586,7 @@ public class Dash extends Activity implements LocationListener {
     }
     adapterStatus=gpsText=null;
     scrubbing=false;
+    alternateButton=null;
     right.removeAllViews();
     if (n < 2) {
       LinearLayout header = box(false);
@@ -587,6 +595,10 @@ public class Dash extends Activity implements LocationListener {
         guide.setSingleLine(false);guide.setMaxLines(2);
         add(right,guide,-1,dp(48),0);
         add(header,btn("Route",()->{atlas.browsing=false;atlas.overview=true;atlas.invalidate();}),0,-1,1);
+        alternateButton=btn("Swap",atlas::swapRoute);
+        alternateButton.setTextColor(light?0xff6545b5:0xffbcabff);
+        alternateButton.setVisibility(atlas.alternate==null?View.GONE:View.VISIBLE);
+        add(header,alternateButton,-2,-1,0);
         add(header,btn("End",()->{if(parked()){atlas.target=null;guidance.reset();atlas.update();atlas.center();page(n);}}),-2,-1,0);
       }else{
         guide.setSingleLine();add(header,guide,0,-1,1);
@@ -690,6 +702,18 @@ public class Dash extends Activity implements LocationListener {
     if (n == 3) {
       row(b, "Driver & vehicle", this::welcome);
       row(b,"Car brand   ·   "+p.getString("brand","Choose"),()->Welcome.choose(this,false));
+      row(b,"Startup logo",()->{
+        if(!p.contains("brand")){Welcome.choose(this,false);return;}
+        select("Logo for "+p.getString("brand",""),new String[]{"Choose a local image","Restore default"},i->{
+          if(i==0)pick("badge");
+          else {p.edit().remove("badge").apply();Welcome.show(this,false);}
+        });
+      });
+      row(b,"Welcome on charging power   ·   "+(p.getBoolean("powerWelcome",false)?"On":"Off"),()->{
+        p.edit().putBoolean("powerWelcome",!p.getBoolean("powerWelcome",false)).apply();
+        page(3);
+        say("Uses charging power while Home is open. Ignition is not measured.");
+      });
       row(b,"Preview startup",()->{if(p.contains("brand"))Welcome.show(this,false);else Welcome.choose(this,false);});
       row(b, "Switch or add profile", this::profiles);
       row(b, "Export driver, vehicle & journal", () -> {
@@ -1288,7 +1312,7 @@ public class Dash extends Activity implements LocationListener {
       startActivityForResult(
           new Intent(Intent.ACTION_OPEN_DOCUMENT)
               .addCategory(Intent.CATEGORY_OPENABLE)
-              .setType(audio ? "audio/*" : "*/*")
+              .setType(audio ? "audio/*" : action.equals("badge")?"image/*":"*/*")
               .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, audio)
               .putExtra(Intent.EXTRA_LOCAL_ONLY, true),
           18);
@@ -1368,6 +1392,7 @@ public class Dash extends Activity implements LocationListener {
       player.next(0);
       page(2);
     } else if (u != null && "content".equals(u.getScheme())) {
+      if(fileAction.equals("badge"))Welcome.importBadge(this,u);
       if (fileAction.equals("map")) load(u);
       if (fileAction.equals("glb")) readBody(u);
       if (fileAction.equals("body"))
