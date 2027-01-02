@@ -21,4 +21,4 @@ with open(sys.argv[2],'wb') as out:
  for name in names:
   n=name.encode()
   out.write(struct.pack('>H',len(n))+n)
- for e in roads:out.write(struct.pack('>HHBHf',*e))
+ for e in roads:out.write(struct.pack('>IIBHf',*e))

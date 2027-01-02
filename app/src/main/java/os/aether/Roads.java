@@ -74,7 +74,7 @@ final class Roads {
   Roads(InputStream asset) throws Exception {
     try (DataInputStream in = new DataInputStream(new BufferedInputStream(asset, 65536))) {
       int n = in.readInt(), count = in.readInt(), strings = in.readInt();
-      if (n < 2 || n > 60000 || count < 1 || count > 55000 || strings < 1 || strings > count)
+      if (n < 2 || n > 250000 || count < 1 || count > 320000 || strings < 1 || strings > count)
         throw new IOException();
       nodes = new Node[n];
       for (int i = 0; i < n; i++) nodes[i] = new Node(i, in.readDouble(), in.readDouble());
@@ -88,7 +88,7 @@ final class Roads {
         labels[i] = new String(label, "UTF-8");
       }
       for (int i = 0; i < count; i++) {
-        Node a = nodes[in.readUnsignedShort()], b = nodes[in.readUnsignedShort()];
+        Node a = nodes[in.readInt()], b = nodes[in.readInt()];
         boolean both = in.readBoolean();
         int key = in.readUnsignedShort();
         String road = labels[key];
@@ -102,14 +102,21 @@ final class Roads {
         }
       }
       if (in.read() != -1) throw new IOException();
+      for(Edge e:lines) {
+        tiles.computeIfAbsent(tile(e.a.x,e.a.y),k->new ArrayList<>()).add(e);
+        marginX=Math.max(marginX, Math.abs(e.a.x-e.b.x));
+        marginY=Math.max(marginY, Math.abs(e.a.y-e.b.y));
+      }
+      for(Node v:nodes) points.computeIfAbsent(tile(v.x,v.y),k->new ArrayList<>()).add(v);
     }
   }
 
-  Roads(byte[] data) throws Exception {
+  Roads(byte[] data) throws Exception {this(data,false);}
+  Roads(byte[] data,boolean bundled) throws Exception {
     BufferedReader in =
         new BufferedReader(new InputStreamReader(new ByteArrayInputStream(checked(data)), "UTF-8"));
     int n = Integer.parseInt(in.readLine());
-    if (n < 2 || n > 60000) throw new IOException();
+    if (n < 2 || n > (bundled?250000:60000)) throw new IOException();
     nodes = new Node[n];
     for (int i = 0; i < n; i++) {
       String[] p = in.readLine().split(" ", 2);
@@ -119,7 +126,7 @@ final class Roads {
     }
     String line;
     while ((line = in.readLine()) != null) {
-      if (line.length() > 200 || lines.size() >= 55000) throw new IOException();
+      if (line.length() > 200 || lines.size() >= (bundled?320000:55000)) throw new IOException();
       String[] p = line.split(" ", 4);
       Node a = nodes[Integer.parseInt(p[0])], b = nodes[Integer.parseInt(p[1])];
       if (a == b || a.dist(b) > 5000 || !(p[2].equals("0") || p[2].equals("1")) || p[3].isEmpty())
@@ -131,7 +138,46 @@ final class Roads {
     if (lines.isEmpty()) throw new IOException();
   }
 
+  // A short grid lookup avoids scanning the entire city on every GPS tick and draw.
+  final Map<Integer,List<Edge>> tiles = new HashMap<>();
+  final Map<Integer,List<Node>> points = new HashMap<>();
+  double marginX,marginY;
+  static int cell(double x){return (int)Math.floor(x*160);}
+  static int tile(double x,double y){return cell(x)*65536+cell(y);}
+  List<Edge> visible(double x,double y,double dx,double dy,List<Edge> scratch){
+    if(tiles.isEmpty() || dx>.14 || dy>.18)return lines;
+    scratch.clear();
+    for(int a=cell(x-dx-marginX);a<=cell(x+dx+marginX);a++)
+      for(int b=cell(y-dy-marginY);b<=cell(y+dy+marginY);b++){
+        List<Edge> group=tiles.get(a*65536+b);
+        if(group!=null)scratch.addAll(group);
+      }
+    return scratch;
+  }
+  void loadPlaces(InputStream input) throws IOException {
+    try(BufferedReader in=new BufferedReader(new InputStreamReader(input,"UTF-8"))){
+      String line;
+      while((line=in.readLine())!=null){
+        int i=line.indexOf(' ');
+        index.putIfAbsent(line.substring(i+1),nodes[Integer.parseInt(line.substring(0,i))]);
+      }
+    }
+  }
   Node nearest(double x, double y) {
+    if(!points.isEmpty()){
+      Node best=null;
+      double limit=.005*.005,k=Math.cos(Math.toRadians(x));
+      for(int a=cell(x)-1;a<=cell(x)+1;a++)
+        for(int b=cell(y)-1;b<=cell(y)+1;b++){
+          List<Node> group=points.get(a*65536+b);
+          if(group==null)continue;
+          for(Node n:group){
+            double dx=n.x-x,dy=(n.y-y)*k,score=dx*dx+dy*dy;
+            if(score<limit){best=n;limit=score;}
+          }
+        }
+      if(best!=null)return best;
+    }
     Node best = null;
     double d = Double.MAX_VALUE, k = Math.cos(Math.toRadians(x));
     for (Node a : nodes) {
@@ -146,15 +192,16 @@ final class Roads {
 
   static class Step implements Comparable<Step> {
     Node node;
-    double cost;
+    double cost, priority;
 
-    Step(Node n, double c) {
+    Step(Node n, double c, Node end) {
+      priority=c+n.dist(end);
       node = n;
       cost = c;
     }
 
     public int compareTo(Step s) {
-      return Double.compare(cost, s.cost);
+      return Double.compare(priority, s.priority);
     }
   }
 
@@ -164,7 +211,7 @@ final class Roads {
     Arrays.fill(costs, Double.POSITIVE_INFINITY);
     Edge[] prev = new Edge[nodes.length];
     costs[start.id] = 0;
-    q.add(new Step(start, 0));
+    q.add(new Step(start, 0, finish));
     while (!q.isEmpty()) {
       Step s = q.poll();
       if (s.node == finish) break;
@@ -174,7 +221,7 @@ final class Roads {
         if (next < costs[e.b.id]) {
           costs[e.b.id] = next;
           prev[e.b.id] = e;
-          q.add(new Step(e.b, next));
+          q.add(new Step(e.b, next, finish));
         }
       }
     }

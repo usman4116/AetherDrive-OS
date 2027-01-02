@@ -46,13 +46,49 @@ public class DashboardTest {
    a.stopLink();assertTrue(a.ended);
   }
  }
+ @Test public void brandChoiceAndWake(){
+  try(ActivityController<Dash> c=Robolectric.buildActivity(Dash.class).create()){
+   Dash d=c.get();
+   assertTrue(d.modal.isShowing());
+   d.modal.dismiss();
+   Welcome.save(d,"Toyota",false);
+   assertEquals("Toyota",d.p.getString("brand",""));
+   assertTrue(d.intro.isShowing());
+   d.intro.dismiss();Shadows.shadowOf(Looper.getMainLooper()).idle();
+   d.wasAsleep=true;d.welcomeOnWake();assertTrue(d.intro.isShowing());
+   d.intro.dismiss();Shadows.shadowOf(Looper.getMainLooper()).idle();
+   d.m.active=true;d.wasAsleep=true;d.welcomeOnWake();assertNull(d.intro);
+  }
+ }
+ @Test public void previewAndAdvanceRoute() throws Exception {
+  try(ActivityController<Dash> c=Robolectric.buildActivity(Dash.class).create()){
+   Dash d=c.get();Atlas a=d.atlas;
+   Roads r=a.roads=new Roads(java.nio.file.Files.newInputStream(java.nio.file.Paths.get("build/assets/region.bin")));
+   r.loadPlaces(java.nio.file.Files.newInputStream(java.nio.file.Paths.get("build/assets/places.txt")));
+   assertTrue(r.index.containsKey("Emporium Mall"));
+   d.destination("Emporium Mall");assertEquals("Waiting for GPS",a.cue);
+   long t=d.time();assertTrue(d.m.location(t,t,31.451,74.294,5,0,.4,0));d.refresh();
+   d.worker.submit(()->{}).get();Shadows.shadowOf(Looper.getMainLooper()).idle();
+   assertNotNull(a.path);assertTrue(a.path.size()>4);assertTrue(a.overview);
+   a.layout(0,0,640,450);a.draw(new android.graphics.Canvas(android.graphics.Bitmap.createBitmap(640,450,android.graphics.Bitmap.Config.ARGB_8888)));
+   for(Roads.Edge e:a.path){
+    assertTrue(Math.abs(e.a.x-a.cameraX)*a.unitsY<225);
+    assertTrue(Math.abs(e.a.y-a.cameraY)*a.unitsX<320);
+   }
+   Roads.Node next=a.path.get(0).b;double before=a.remaining;
+   org.robolectric.shadows.ShadowSystemClock.advanceBy(Duration.ofSeconds(3));
+   t=d.time();assertTrue(d.m.location(t,t,next.x,next.y,4,8,.4,15));d.refresh();
+   assertTrue(a.remaining<before);assertFalse(a.overview);assertFalse(d.allowed());
+   assertNotNull(a.path);
+  }
+ }
  @Test public void drawAndLoseGps() throws Exception {
   try(ActivityController<Dash> c=Robolectric.buildActivity(Dash.class).create();
       java.io.InputStream in=java.nio.file.Files.newInputStream(java.nio.file.Paths.get("build/assets/region.bin"))){
    Dash d=c.get(); Atlas a=d.atlas; Roads r=a.roads=new Roads(in);
    Roads.Node n=r.nearest(31.451,74.294);
-   // The alphabetically first named road is isolated. Do not manufacture a connecting path.
-   assertNull(r.route(r.index.get("#mapathonpk24"),r.index.get("Canal Bank Road")));
+   // Restored local streets now connect this previously isolated component.
+   assertNotNull(r.route(r.index.get("#mapathonpk24"),r.index.get("Canal Bank Road")));
    long t=d.time();assertTrue(d.m.location(t,t,n.x,n.y,4,4,.5,90));d.refresh();
    assertFalse(d.allowed());assertEquals(14.4,d.m.speed,.01);
    d.destination("Canal Bank Road");

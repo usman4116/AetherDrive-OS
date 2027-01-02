@@ -17,8 +17,24 @@ class Atlas extends View {
   float zoom=1;
   String region="Lahore";
   double cameraX,cameraY,unitsX,unitsY,viewX,viewY;
-  boolean browsing;
-  void center(){browsing=false;zoom=1;invalidate();}
+  boolean browsing,overview;
+  String destination="";
+  final ArrayList<Roads.Edge> visible=new ArrayList<>();
+  volatile long request;
+  void start(Roads.Node point,String label){
+    center();request++;path=null;origin=null;target=point;destination=label;
+    overview=true;d.guidance.reset();update();d.page(1);
+  }
+  void pin(float px,float py){
+    if(roads==null || unitsX<=0 || !d.parked())return;
+    double lat=cameraX-(py-getHeight()/2.)/unitsY;
+    double lon=cameraY+(px-getWidth()/2.)/unitsX;
+    Roads.Node point=roads.nearest(lat,lon);
+    if(Motion.distance(lat,lon,point.x,point.y)>150){d.say("No mapped road nearby. Zoom in or choose another point.");return;}
+    String label=String.format(Locale.US,"Pin %.5f, %.5f",point.x,point.y);
+    d.select(label,new String[]{"Navigate to this point"},i->start(point,label));
+  }
+  void center(){overview=false;browsing=false;zoom=1;invalidate();}
   boolean previewing(){
     if(d.preview==null||d.m.fresh(d.time(),d.m.fix))return false;
     long age=d.time()-d.preview.getElapsedRealtimeNanos()/1000000;
@@ -52,18 +68,20 @@ class Atlas extends View {
     d = dash;
     ScaleGestureDetector scale=new ScaleGestureDetector(dash,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
       public boolean onScale(ScaleGestureDetector gesture){
-        zoom=Math.max(.1f,Math.min(24,zoom*gesture.getScaleFactor()));
+        overview=false;zoom=Math.max(.1f,Math.min(24,zoom*gesture.getScaleFactor()));
         invalidate();return true;
       }
     });
     GestureDetector pan=new GestureDetector(dash,new GestureDetector.SimpleOnGestureListener(){
       public boolean onDown(MotionEvent e){return true;}
-      public boolean onDoubleTap(MotionEvent e){zoom=Math.min(24,zoom*1.8f);invalidate();return true;}
+      public void onLongPress(MotionEvent e){pin(e.getX(),e.getY());}
+      public boolean onDoubleTap(MotionEvent e){overview=false;zoom=Math.min(24,zoom*1.8f);invalidate();return true;}
       public boolean onSingleTapConfirmed(MotionEvent e){performClick();return true;}
       public boolean onScroll(MotionEvent a,MotionEvent b,float dx,float dy){
         if(scale.isInProgress()||unitsX<=0||!d.allowed())return false;
+        overview=false;
         if(!browsing){viewX=cameraX;viewY=cameraY;browsing=true;}
-        viewX-=dy/unitsY;viewY+=dx/unitsX;
+        viewX=Math.max(-85,Math.min(85,viewX-dy/unitsY));viewY=Math.max(-180,Math.min(180,viewY+dx/unitsX));
         invalidate();return true;
       }
     });
@@ -74,10 +92,19 @@ class Atlas extends View {
         });
   }
 
+  void applyRoute(List<Roads.Edge> result) {
+    path=result;
+    remaining=0;
+    if(result!=null)for(Roads.Edge edge:result)remaining+=edge.length;
+    cue=Roads.guide(path);
+    d.guidance.announce(path);
+    invalidate();
+  }
+
   void update() {
     Motion m = d.m;
     if (roads == null || target == null) {
-      cue = "";
+      cue = "";overview=false;destination="";
       path = null;
       origin = null;
       return;
@@ -96,23 +123,33 @@ class Atlas extends View {
       return;
     }
     if (n == origin) return;
+    // Advance along the known path without clearing or recomputing the polyline.
+    if(path!=null){
+      int count=0;
+      for(Roads.Edge edge:path){
+        count++;
+        if(edge.b==n){
+          origin=n;request++;
+          applyRoute(new ArrayList<>(path.subList(count,path.size())));
+          return;
+        }
+        if(count>=20)break;
+      }
+    }
     origin = n;
     Roads.Node end = target;
     Roads data = roads;
-    path = null;
-    cue = "Calculating…";
+    long ticket=++request;
+    cue = path==null?"Calculating…":"Recalculating…";
     d.worker.execute(
         () -> {
+          if(request!=ticket)return;
           List<Roads.Edge> result = data.route(n, end);
           d.h.post(
               () -> {
-                if (origin == n && target == end && data == roads) {
-                  path = result;
-                  remaining=0;
-                  if (result!=null) for (Roads.Edge edge:result) remaining+=edge.length;
-                  cue = Roads.guide(path);
-                  d.guidance.announce(path);
-                  invalidate();
+                if(ticket==request && origin==n && target==end && data==roads) {
+                  applyRoute(result);
+                  d.refresh();
                 }
               });
         });
@@ -146,19 +183,34 @@ class Atlas extends View {
     double x=gps?m.lat:target!=null?target.x:approximate?d.preview.getLatitude():lahore?31.466:a.x;
     double y=gps?m.lon:target!=null?target.y:approximate?d.preview.getLongitude():lahore?74.288:a.y;
     if(browsing){x=viewX;y=viewY;}
-    cameraX=x;cameraY=y;
+
     float k=d.getResources().getDisplayMetrics().density*zoom*(gps?(m.speed>55?.25f:.48f):target!=null?.32f:approximate?.09f:.055f);
+    if(overview && gps && target!=null && w>0 && h>0){
+      double north=Math.max(m.lat,target.x),south=Math.min(m.lat,target.x);
+      double east=Math.max(m.lon,target.y),west=Math.min(m.lon,target.y);
+      if(path!=null)for(Roads.Edge e:path){
+        north=Math.max(north,e.a.x);south=Math.min(south,e.a.x);
+        east=Math.max(east,e.a.y);west=Math.min(west,e.a.y);
+      }
+      x=(north+south)/2;y=(east+west)/2;
+      k=(float)Math.min(Math.max(1,w-d.dp(58))/Math.max(240,(east-west)*111195*Math.cos(Math.toRadians(x))),
+          Math.max(1,h-d.dp(64))/Math.max(240,(north-south)*111195));
+    }
+    cameraX=x;cameraY=y;
     double sy=unitsY=k*111195,sx=unitsX=sy*Math.cos(Math.toRadians(x));
     float dotX=(float)(((gps?m.lon:approximate?d.preview.getLongitude():y)-y)*sx+w/2);
     float dotY=(float)((x-(gps?m.lat:approximate?d.preview.getLatitude():x))*sy+h/2);
     p.setStrokeCap(Paint.Cap.ROUND);
-    if (segments.length < roads.lines.size() * 4) segments = new float[roads.lines.size() * 4];
+    List<Roads.Edge> streets=roads.visible(x,y,w/(2*sx),h/(2*sy),visible);
+    int needed=Math.max(streets.size(),path==null?0:path.size())*4;
+    if(segments.length<needed)segments=new float[needed+1024];
     for (int i = 0; i < 2; i++) {
       int count = 0;
       if (i == 1 && path == null) break;
-      p.setStrokeWidth(d.dp(i == 0 ? 2 : 5));
+      p.setStrokeWidth(i==0 ? Math.max(1,Math.min(d.dp(2),k*16)) : d.dp(5));
       p.setColor(i == 0 ? (d.light ? 0xffbbc9d5 : 0xff425063) : d.accent);
-      for (Roads.Edge e : i == 0 ? roads.lines : path) {
+      for (Roads.Edge e : i == 0 ? streets : path) {
+        if(i==0 && k<.06f && e.road.equals("Road"))continue;
         float x1 = (float) ((e.a.y - y) * sx + w / 2),
             y1 = (float) ((x - e.a.x) * sy + h / 2),
             x2 = (float) ((e.b.y - y) * sx + w / 2),
@@ -206,6 +258,8 @@ class Atlas extends View {
       c.drawText("GPS outside region · overview", w / 2, d.dp(20), p);
     }
     if (target != null) {
+      p.setColor(Color.WHITE);
+      c.drawCircle((float)((target.y-y)*sx+w/2),(float)((x-target.x)*sy+h/2),d.dp(10),p);
       p.setColor(0xffff794d);
       c.drawCircle(
           (float) ((target.y - y) * sx + w / 2), (float) ((x - target.x) * sy + h / 2), d.dp(8), p);

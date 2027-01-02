@@ -84,13 +84,13 @@ class Tests {
     }
     System.out.println("Routing, turn and integrity passed");
     if (args.length > 0) {
-      r = new Roads(Files.readAllBytes(Paths.get(args[0])));
+      r = new Roads(Files.readAllBytes(Paths.get(args[0])),args.length>1);
       System.out.println(r.lines.size() + " segments / " + r.index.size() + " named streets");
       int ok = 0;
       for (int i = 0; i < 20; i++)
         if (r.route(r.nodes[0], r.nodes[r.nodes.length - 1 - i]) != null) ok++;
       System.out.println(ok + " connected of 20 sampled routes");
-      assert ok == (args[0].endsWith("lahore.admap") ? 17 : 20);
+      assert ok == 20;
       if (args.length > 1) {
         Roads binary = new Roads(Files.newInputStream(Paths.get(args[1])));
         assert binary.lines.size() == r.lines.size()

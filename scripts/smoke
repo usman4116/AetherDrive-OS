@@ -19,6 +19,9 @@ function capture_screen() {
  adb exec-out cat /sdcard/aether-test.xml >"build/evidence/$1.xml"
  adb exec-out screencap -p >"build/evidence/$1.png"
 }
+capture_screen brands
+grep -q "Choose your car brand" build/evidence/brands.xml
+python3 scripts/brand-test.py
 capture_screen setup
 grep -q 'Welcome to AetherDrive' build/evidence/setup.xml
 adb shell input keyevent BACK

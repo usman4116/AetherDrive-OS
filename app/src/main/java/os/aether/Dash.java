@@ -159,12 +159,36 @@ public class Dash extends Activity implements LocationListener {
     atlas = new Atlas(this);
     root = box(true);
     setContentView(root);
+    IntentFilter power = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+    power.addAction(Intent.ACTION_SCREEN_ON);
+    registerReceiver(wake,power);
     render();
     root.postDelayed(
         () -> {
           if (!isDestroyed()) load(null);
         },
         350);
+    if(!allowed())beginSetup();
+    else if(!p.contains("brand"))Welcome.choose(this,true);
+    else Welcome.show(this,true);
+  }
+
+  Dialog intro;
+  boolean wasAsleep,drivingBefore;
+  final BroadcastReceiver wake = new BroadcastReceiver(){
+    public void onReceive(Context context,Intent event){
+      if(Intent.ACTION_SCREEN_OFF.equals(event.getAction()))wasAsleep=true;
+      else if(running)welcomeOnWake();
+    }
+  };
+  void welcomeOnWake(){
+    if(!wasAsleep)return;
+    wasAsleep=false;
+    if(allowed() && page==0 && intro==null && (modal==null || !modal.isShowing()))
+      Welcome.show(this,false);
+  }
+
+  void beginSetup(){
     if (!fine() && !db.getBoolean("asked",false)) {
       db.edit().putBoolean("asked",true).apply();
       requestPermissions(
@@ -235,6 +259,7 @@ public class Dash extends Activity implements LocationListener {
   protected void onResume() {
     super.onResume();
     running = true;
+    welcomeOnWake();
     guidance.start();
     mount.start();
     car.onResume();
@@ -254,6 +279,8 @@ public class Dash extends Activity implements LocationListener {
   }
 
   protected void onDestroy() {
+    unregisterReceiver(wake);
+    if(intro!=null){Dialog previous=intro;intro=null;previous.dismiss();}
     link.close();
     player.close();
     guidance.stop();
@@ -397,6 +424,7 @@ public class Dash extends Activity implements LocationListener {
       saveTrip();
       lastSave = now;
     }
+    if(!allowed() && intro!=null)intro.dismiss();
     if (!allowed() && (!setup || m.active || m.speed > 0)) {
       if (modal != null) modal.dismiss();
       if (page > 2) page(0);
@@ -414,6 +442,8 @@ public class Dash extends Activity implements LocationListener {
     updateLabel(vehicle,p.getString("car", "Choose vehicle") + "   ·   "
         + (car.mesh==null ? "Generic "+car.shape.name : "Imported GLB"));
     if(!allowed() && atlas.browsing)atlas.center();
+    if(m.speed>=3 && !drivingBefore && atlas.target!=null)atlas.center();
+    drivingBefore=m.speed>=3;
     car.unlocked = allowed();
     float v = (float) Math.max(0, m.speed) * (m.state == Motion.State.ESTIMATED_REVERSING ? -1 : 1);
     if (car.velocity != v) {
@@ -433,7 +463,7 @@ public class Dash extends Activity implements LocationListener {
                 + (atlas.roads == null ? (readingMap ? "LOADING" : "NO REGION") : "SEARCH STREETS")
             : atlas.cue);
     long minutes=atlas.path==null ? 0 : Atlas.minutes(atlas.remaining,m.speed);
-    updateLabel(details,minutes>0 ? "~"+minutes+" min at current speed" :
+    updateLabel(details,atlas.target!=null ? (minutes>0?"~"+minutes+" min   ·   ":"")+atlas.destination : minutes>0 ? "~"+minutes+" min at current speed" :
         gpsOk ? String.format(Locale.US,"%.5f, %.5f   ·   %.1f %s",m.lat,m.lon,m.meters/(miles?1609.344:1000),miles?"mi":"km")
         :atlas.roads==null?"Offline map":atlas.previewing()?"Approximate position · no live speed":atlas.target!=null?"Street preview · waiting for precise location":atlas.region+"  ·  Browse offline");
     if(page==2 && track!=null){
@@ -553,14 +583,21 @@ public class Dash extends Activity implements LocationListener {
     if (n < 2) {
       LinearLayout header = box(false);
       add(right, header, -1, dp(48), 0);
-      add(header, guide, 0, -1, 1);
+      if(atlas.target!=null){
+        guide.setSingleLine(false);guide.setMaxLines(2);
+        add(right,guide,-1,dp(48),0);
+        add(header,btn("Route",()->{atlas.browsing=false;atlas.overview=true;atlas.invalidate();}),0,-1,1);
+        add(header,btn("End",()->{if(parked()){atlas.target=null;guidance.reset();atlas.update();atlas.center();page(n);}}),-2,-1,0);
+      }else{
+        guide.setSingleLine();add(header,guide,0,-1,1);
+      }
       if(n==1)add(header,btn("Center",atlas::center),-2,-1,0);
       add(
           header,
           btn(
               "−",
               () -> {
-                atlas.zoom = Math.max(.1f, atlas.zoom / 1.7f);
+                atlas.overview=false;atlas.zoom = Math.max(.1f, atlas.zoom / 1.7f);
                 atlas.invalidate();
               }),
           -2,
@@ -571,7 +608,7 @@ public class Dash extends Activity implements LocationListener {
           btn(
               "+",
               () -> {
-                atlas.zoom = Math.min(24, atlas.zoom * 1.7f);
+                atlas.overview=false;atlas.zoom = Math.min(24, atlas.zoom * 1.7f);
                 atlas.invalidate();
               }),
           -2,
@@ -652,6 +689,8 @@ public class Dash extends Activity implements LocationListener {
     }
     if (n == 3) {
       row(b, "Driver & vehicle", this::welcome);
+      row(b,"Car brand   ·   "+p.getString("brand","Choose"),()->Welcome.choose(this,false));
+      row(b,"Preview startup",()->{if(p.contains("brand"))Welcome.show(this,false);else Welcome.choose(this,false);});
       row(b, "Switch or add profile", this::profiles);
       row(b, "Export driver, vehicle & journal", () -> {
         if (!parked() || setup) return;
@@ -888,7 +927,7 @@ public class Dash extends Activity implements LocationListener {
     AutoCompleteTextView model = new AutoCompleteTextView(this);
     model.setSingleLine();
     model.setHint("Search model or type vehicle and year");
-    model.setText(p.getString("car", ""));
+    model.setText(p.getString("car", p.getString("brand","")));
     model.setThreshold(1);
     model.setAdapter(
         new ArrayAdapter<String>(this, android.R.layout.simple_dropdown_item_1line, cars));
@@ -964,7 +1003,7 @@ public class Dash extends Activity implements LocationListener {
           readBody(null);
           guidance.start();
           render();
-          if (setup && page==0) welcome();
+          if(!p.contains("brand"))Welcome.choose(this,true);else Welcome.show(this,true);
         });
   }
 
@@ -975,14 +1014,15 @@ public class Dash extends Activity implements LocationListener {
       return;
     }
     select(
-        "Offline streets · experimental",
-        new String[] {"Find street", "Route to saved street", "Clear route", "Import region"},
+        "Destination",
+        new String[] {"Find street or place", "Last destination", "Clear route", "Import region", "How to drop a pin"},
         i -> {
+          if(i==4){info("Drop a pin","While parked, zoom in and hold a point on the map to route to the nearest mapped road. Use Route for the whole trip or Center to follow your location.");return;}
           if (i == 2) {
             atlas.target = null;
             guidance.reset();
             atlas.update();
-            atlas.invalidate();
+            atlas.invalidate();page(1);
             return;
           }
           if (i == 3) {
@@ -994,16 +1034,18 @@ public class Dash extends Activity implements LocationListener {
             return;
           }
           input(
-              "Street name",
+              "Street or place name",
               s -> {
                 ArrayList<String> matches = new ArrayList<>();
                 for (String k : atlas.roads.index.keySet())
                   if (k.toLowerCase(Locale.ROOT).contains(s.toLowerCase(Locale.ROOT))
-                      && matches.size() < 80) matches.add(k);
-                if (matches.isEmpty()) say("No matching street");
+                      && (matches.size() < 80 || k.equalsIgnoreCase(s))) {
+                    if(k.equalsIgnoreCase(s))matches.add(0,k);else matches.add(k);
+                  }
+                if (matches.isEmpty()) say("No match. Hold a point on the map to drop a pin.");
                 else
                   select(
-                      "Choose a street · representative point",
+                      "Choose destination · nearest mapped road",
                       matches.toArray(new String[0]),
                       j -> destination(matches.get(j)));
               });
@@ -1012,16 +1054,11 @@ public class Dash extends Activity implements LocationListener {
 
   void destination(String s) {
     if (!atlas.roads.index.containsKey(s)) {
-      say("No saved street in this region");
+      say("No saved destination in this region");
       return;
     }
-    guidance.reset();
-    atlas.center();
-    atlas.origin = null;
-    atlas.target = atlas.roads.index.get(s);
+    atlas.start(atlas.roads.index.get(s),s);
     p.edit().putString("dest", s).apply();
-    atlas.update();
-    page(1);
   }
 
   void launch(Intent i) {
@@ -1413,6 +1450,7 @@ public class Dash extends Activity implements LocationListener {
             final Roads roads;
             if (uri == null && !file.exists()) {
               roads = new Roads(getAssets().open("region.bin"));
+              roads.loadPlaces(getAssets().open("places.txt"));
             } else {
               data =
                   Roads.bytes(
